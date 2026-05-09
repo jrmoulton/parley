@@ -4,14 +4,14 @@
 //! Hierarchical tree based style application.
 use alloc::{string::String, vec::Vec};
 
-use crate::style::WhiteSpaceCollapse;
+use crate::style::{StyleValue, WhiteSpaceCollapse};
 
-use super::{Brush, ResolvedProperty, ResolvedStyle, StyleRun};
+use super::{ResolvedProperty, ResolvedStyle, StyleRun};
 
 #[derive(Debug, Clone)]
-struct StyleTreeNode<B: Brush> {
+struct StyleTreeNode<B: StyleValue, BT: StyleValue = ()> {
     parent: Option<usize>,
-    style: ResolvedStyle<B>,
+    style: ResolvedStyle<B, BT>,
     style_id: Option<u16>,
 }
 
@@ -24,9 +24,9 @@ pub(crate) enum ItemKind {
 
 /// Builder for constructing a tree of styles
 #[derive(Clone)]
-pub(crate) struct TreeStyleBuilder<B: Brush> {
-    tree: Vec<StyleTreeNode<B>>,
-    style_table: Vec<ResolvedStyle<B>>,
+pub(crate) struct TreeStyleBuilder<B: StyleValue, BT: StyleValue = ()> {
+    tree: Vec<StyleTreeNode<B, BT>>,
+    style_table: Vec<ResolvedStyle<B, BT>>,
     style_runs: Vec<StyleRun>,
     white_space_collapse: WhiteSpaceCollapse,
     text: String,
@@ -36,13 +36,13 @@ pub(crate) struct TreeStyleBuilder<B: Brush> {
     last_item_kind: ItemKind,
 }
 
-impl<B: Brush> TreeStyleBuilder<B> {
-    fn current_style(&self) -> ResolvedStyle<B> {
+impl<B: StyleValue, BT: StyleValue> TreeStyleBuilder<B, BT> {
+    fn current_style(&self) -> ResolvedStyle<B, BT> {
         self.tree[self.current_span].style.clone()
     }
 }
 
-impl<B: Brush> Default for TreeStyleBuilder<B> {
+impl<B: StyleValue, BT: StyleValue> Default for TreeStyleBuilder<B, BT> {
     fn default() -> Self {
         Self {
             tree: Vec::new(),
@@ -58,11 +58,11 @@ impl<B: Brush> Default for TreeStyleBuilder<B> {
     }
 }
 
-impl<B: Brush> TreeStyleBuilder<B> {
+impl<B: StyleValue, BT: StyleValue> TreeStyleBuilder<B, BT> {
     /// Prepares the builder for accepting a tree of styles and text.
     ///
     /// The provided `root_style` is the default style applied to all text unless overridden.
-    pub(crate) fn begin(&mut self, root_style: ResolvedStyle<B>) {
+    pub(crate) fn begin(&mut self, root_style: ResolvedStyle<B, BT>) {
         self.tree.clear();
         self.style_table.clear();
         self.style_runs.clear();
@@ -162,7 +162,7 @@ impl<B: Brush> TreeStyleBuilder<B> {
         self.text.len()
     }
 
-    pub(crate) fn push_style_span(&mut self, style: ResolvedStyle<B>) {
+    pub(crate) fn push_style_span(&mut self, style: ResolvedStyle<B, BT>) {
         self.push_uncommitted_text(false);
 
         self.tree.push(StyleTreeNode {
@@ -176,7 +176,7 @@ impl<B: Brush> TreeStyleBuilder<B> {
 
     pub(crate) fn push_style_modification_span(
         &mut self,
-        properties: impl Iterator<Item = ResolvedProperty<B>>,
+        properties: impl Iterator<Item = ResolvedProperty<B, BT>>,
     ) {
         let mut style = self.current_style();
         for prop in properties {
@@ -203,7 +203,7 @@ impl<B: Brush> TreeStyleBuilder<B> {
     /// Computes style table + style runs and returns the final text buffer.
     pub(crate) fn finish(
         &mut self,
-        style_table: &mut Vec<ResolvedStyle<B>>,
+        style_table: &mut Vec<ResolvedStyle<B, BT>>,
         style_runs: &mut Vec<StyleRun>,
     ) -> String {
         while self.tree[self.current_span].parent.is_some() {

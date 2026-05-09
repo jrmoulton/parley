@@ -25,6 +25,12 @@ const FONT_FAMILY_LIST: &[FontFamilyName<'_>] = &[
     FontFamilyName::Named(Cow::Borrowed("Noto Kufi Arabic")),
 ];
 
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct BrushTransform {
+    x: f64,
+    y: f64,
+}
+
 pub(crate) fn load_fonts(
     collection: &mut Collection,
     font_dirs: impl Iterator<Item = PathBuf>,
@@ -83,16 +89,16 @@ struct TreeOptions<'a, 'b> {
     scale: f32,
     quantize: bool,
     max_advance: Option<f32>,
-    root_style: &'a TextStyle<'b, 'b, ColorBrush>,
+    root_style: &'a TextStyle<'b, 'b, ColorBrush, BrushTransform>,
 }
 
 /// Generates a `Layout` with a ranged builder.
 fn build_layout_with_ranged(
     fcx: &mut FontContext,
-    lcx: &mut LayoutContext<ColorBrush>,
+    lcx: &mut LayoutContext<ColorBrush, BrushTransform>,
     opts: &RangedOptions<'_>,
-    with_builder: impl Fn(&mut RangedBuilder<'_, ColorBrush>),
-) -> Layout<ColorBrush> {
+    with_builder: impl Fn(&mut RangedBuilder<'_, ColorBrush, BrushTransform>),
+) -> Layout<ColorBrush, BrushTransform> {
     let mut rb = lcx.ranged_builder(fcx, opts.text, opts.scale, opts.quantize);
     with_builder(&mut rb);
     let mut layout = rb.build(opts.text);
@@ -103,10 +109,10 @@ fn build_layout_with_ranged(
 /// Generates a `Layout` with a tree builder.
 fn build_layout_with_tree(
     fcx: &mut FontContext,
-    lcx: &mut LayoutContext<ColorBrush>,
+    lcx: &mut LayoutContext<ColorBrush, BrushTransform>,
     opts: &TreeOptions<'_, '_>,
-    with_builder: impl Fn(&mut TreeBuilder<'_, ColorBrush>),
-) -> Layout<ColorBrush> {
+    with_builder: impl Fn(&mut TreeBuilder<'_, ColorBrush, BrushTransform>),
+) -> Layout<ColorBrush, BrushTransform> {
     let mut tb = lcx.tree_builder(fcx, opts.scale, opts.quantize, opts.root_style);
     with_builder(&mut tb);
     let (mut layout, _) = tb.build();
@@ -117,10 +123,10 @@ fn build_layout_with_tree(
 /// Generates a `Layout` with a style run builder.
 fn build_layout_with_style_runs(
     fcx: &mut FontContext,
-    lcx: &mut LayoutContext<ColorBrush>,
+    lcx: &mut LayoutContext<ColorBrush, BrushTransform>,
     opts: &RangedOptions<'_>,
-    with_builder: impl Fn(&mut StyleRunBuilder<'_, ColorBrush>),
-) -> Layout<ColorBrush> {
+    with_builder: impl Fn(&mut StyleRunBuilder<'_, ColorBrush, BrushTransform>),
+) -> Layout<ColorBrush, BrushTransform> {
     let mut rb = lcx.style_run_builder(fcx, opts.text, opts.scale, opts.quantize);
     with_builder(&mut rb);
     let mut layout = rb.build(opts.text);
@@ -148,17 +154,17 @@ fn assert_builders_produce_same_result<'b>(
     scale: f32,
     quantize: bool,
     max_advance: Option<f32>,
-    root_style: &TextStyle<'b, 'b, ColorBrush>,
-    with_ranged_builder: impl Fn(&mut RangedBuilder<'_, ColorBrush>),
-    with_tree_builder: impl Fn(&mut TreeBuilder<'_, ColorBrush>),
+    root_style: &TextStyle<'b, 'b, ColorBrush, BrushTransform>,
+    with_ranged_builder: impl Fn(&mut RangedBuilder<'_, ColorBrush, BrushTransform>),
+    with_tree_builder: impl Fn(&mut TreeBuilder<'_, ColorBrush, BrushTransform>),
     expect_empty: bool,
 ) {
     let mut fcx = create_font_context();
 
-    let mut lcx_a: LayoutContext<ColorBrush> = LayoutContext::new();
-    let mut lcx_b: LayoutContext<ColorBrush> = LayoutContext::new();
-    let mut lcx_c: LayoutContext<ColorBrush> = LayoutContext::new();
-    let mut lcx_d: LayoutContext<ColorBrush> = LayoutContext::new();
+    let mut lcx_a: LayoutContext<ColorBrush, BrushTransform> = LayoutContext::new();
+    let mut lcx_b: LayoutContext<ColorBrush, BrushTransform> = LayoutContext::new();
+    let mut lcx_c: LayoutContext<ColorBrush, BrushTransform> = LayoutContext::new();
+    let mut lcx_d: LayoutContext<ColorBrush, BrushTransform> = LayoutContext::new();
 
     let ropts = RangedOptions {
         scale,
@@ -230,7 +236,7 @@ fn assert_builders_produce_same_result<'b>(
 /// Returns a root style that uses non-default values.
 ///
 /// The [`TreeBuilder`] version of [`set_root_style`].
-fn create_root_style() -> TextStyle<'static, 'static, ColorBrush> {
+fn create_root_style() -> TextStyle<'static, 'static, ColorBrush, BrushTransform> {
     TextStyle {
         font_family: FontFamily::from(FONT_FAMILY_LIST),
         font_size: 20.,
@@ -241,14 +247,17 @@ fn create_root_style() -> TextStyle<'static, 'static, ColorBrush> {
         font_features: FontFeatures::empty(),     // TODO: Set a non-default value
         locale: Some("en-US".parse().unwrap()),
         brush: ColorBrush::new(palette::css::GREEN),
+        brush_transform: Some(BrushTransform { x: 1., y: 2. }),
         has_underline: true,
         underline_offset: Some(2.),
         underline_size: Some(3.5),
         underline_brush: Some(ColorBrush::new(palette::css::CYAN)),
+        underline_brush_transform: Some(BrushTransform { x: 3., y: 4. }),
         has_strikethrough: true,
         strikethrough_offset: Some(1.3),
         strikethrough_size: Some(1.7),
         strikethrough_brush: Some(ColorBrush::new(palette::css::BEIGE)),
+        strikethrough_brush_transform: Some(BrushTransform { x: 5., y: 6. }),
         line_height: LineHeight::Absolute(30.),
         word_spacing: 2.,
         letter_spacing: 1.5,
@@ -261,7 +270,7 @@ fn create_root_style() -> TextStyle<'static, 'static, ColorBrush> {
 /// Sets a root style with non-default values.
 ///
 /// The [`RangedBuilder`] version of [`create_root_style`].
-fn set_root_style(rb: &mut RangedBuilder<'_, ColorBrush>) {
+fn set_root_style(rb: &mut RangedBuilder<'_, ColorBrush, BrushTransform>) {
     rb.push_default(FontFamily::from(FONT_FAMILY_LIST));
     rb.push_default(StyleProperty::FontSize(20.));
     rb.push_default(StyleProperty::FontWidth(FontWidth::CONDENSED));
@@ -271,18 +280,28 @@ fn set_root_style(rb: &mut RangedBuilder<'_, ColorBrush>) {
     rb.push_default(FontFeatures::empty());
     rb.push_default(StyleProperty::Locale(Some("en-US".parse().unwrap())));
     rb.push_default(StyleProperty::Brush(ColorBrush::new(palette::css::GREEN)));
+    rb.push_default(StyleProperty::BrushTransform(Some(BrushTransform {
+        x: 1.,
+        y: 2.,
+    })));
     rb.push_default(StyleProperty::Underline(true));
     rb.push_default(StyleProperty::UnderlineOffset(Some(2.)));
     rb.push_default(StyleProperty::UnderlineSize(Some(3.5)));
     rb.push_default(StyleProperty::UnderlineBrush(Some(ColorBrush::new(
         palette::css::CYAN,
     ))));
+    rb.push_default(StyleProperty::UnderlineBrushTransform(Some(
+        BrushTransform { x: 3., y: 4. },
+    )));
     rb.push_default(StyleProperty::Strikethrough(true));
     rb.push_default(StyleProperty::StrikethroughOffset(Some(1.3)));
     rb.push_default(StyleProperty::StrikethroughSize(Some(1.7)));
     rb.push_default(StyleProperty::StrikethroughBrush(Some(ColorBrush::new(
         palette::css::BEIGE,
     ))));
+    rb.push_default(StyleProperty::StrikethroughBrushTransform(Some(
+        BrushTransform { x: 5., y: 6. },
+    )));
     rb.push_default(LineHeight::Absolute(30.));
     rb.push_default(StyleProperty::WordSpacing(2.));
     rb.push_default(StyleProperty::LetterSpacing(1.5));
@@ -302,10 +321,10 @@ fn builders_default() {
         ..TextStyle::default()
     };
 
-    let with_ranged_builder = |rb: &mut RangedBuilder<'_, ColorBrush>| {
+    let with_ranged_builder = |rb: &mut RangedBuilder<'_, ColorBrush, BrushTransform>| {
         rb.push_default(FontFamily::from(FONT_FAMILY_LIST));
     };
-    let with_tree_builder = |tb: &mut TreeBuilder<'_, ColorBrush>| {
+    let with_tree_builder = |tb: &mut TreeBuilder<'_, ColorBrush, BrushTransform>| {
         tb.push_text(text);
     };
 
@@ -330,7 +349,7 @@ fn builders_style_runs_match_ranged() {
     let quantize = false;
     let max_advance = Some(120.);
 
-    let root_style: TextStyle<'static, 'static, ColorBrush> = TextStyle {
+    let root_style: TextStyle<'static, 'static, ColorBrush, BrushTransform> = TextStyle {
         font_family: FontFamily::from(FONT_FAMILY_LIST),
         ..TextStyle::default()
     };
@@ -341,8 +360,8 @@ fn builders_style_runs_match_ranged() {
     modified_style.letter_spacing = 1.25;
 
     let mut fcx = create_font_context();
-    let mut lcx_a: LayoutContext<ColorBrush> = LayoutContext::new();
-    let mut lcx_b: LayoutContext<ColorBrush> = LayoutContext::new();
+    let mut lcx_a: LayoutContext<ColorBrush, BrushTransform> = LayoutContext::new();
+    let mut lcx_b: LayoutContext<ColorBrush, BrushTransform> = LayoutContext::new();
 
     let ropts = RangedOptions {
         scale,
@@ -365,12 +384,12 @@ fn builders_style_runs_match_ranged() {
 
     let runs = build_layout_with_style_runs(&mut fcx, &mut lcx_b, &ropts, |rb| {
         let family: FontFamily<'static> = root_style.font_family.clone().into_owned();
-        let root_run: TextStyle<'static, 'static, ColorBrush> = TextStyle {
+        let root_run: TextStyle<'static, 'static, ColorBrush, BrushTransform> = TextStyle {
             font_family: family.clone(),
             ..root_style.clone()
         };
 
-        let modified_run: TextStyle<'static, 'static, ColorBrush> = TextStyle {
+        let modified_run: TextStyle<'static, 'static, ColorBrush, BrushTransform> = TextStyle {
             font_family: family,
             ..modified_style.clone()
         };
@@ -393,10 +412,10 @@ fn builders_root_only() {
     let max_advance = Some(50.);
     let root_style = create_root_style();
 
-    let with_ranged_builder = |rb: &mut RangedBuilder<'_, ColorBrush>| {
+    let with_ranged_builder = |rb: &mut RangedBuilder<'_, ColorBrush, BrushTransform>| {
         set_root_style(rb);
     };
-    let with_tree_builder = |tb: &mut TreeBuilder<'_, ColorBrush>| {
+    let with_tree_builder = |tb: &mut TreeBuilder<'_, ColorBrush, BrushTransform>| {
         tb.push_text(text);
     };
 
@@ -421,8 +440,8 @@ fn builders_empty() {
     let max_advance = Some(50.);
     let root_style = create_root_style();
 
-    let with_ranged_builder = |_rb: &mut RangedBuilder<'_, ColorBrush>| {};
-    let with_tree_builder = |_tb: &mut TreeBuilder<'_, ColorBrush>| {};
+    let with_ranged_builder = |_rb: &mut RangedBuilder<'_, ColorBrush, BrushTransform>| {};
+    let with_tree_builder = |_tb: &mut TreeBuilder<'_, ColorBrush, BrushTransform>| {};
 
     assert_builders_produce_same_result(
         text,
@@ -445,7 +464,7 @@ fn builders_mixed_styles() {
     let max_advance = Some(50.);
     let root_style = create_root_style();
 
-    let with_ranged_builder = |rb: &mut RangedBuilder<'_, ColorBrush>| {
+    let with_ranged_builder = |rb: &mut RangedBuilder<'_, ColorBrush, BrushTransform>| {
         set_root_style(rb);
 
         // Make the first word bigger
@@ -456,7 +475,7 @@ fn builders_mixed_styles() {
         // Plus, change the line height for the last letter
         rb.push(StyleProperty::LineHeight(LineHeight::Absolute(40.)), 16..17);
     };
-    let with_tree_builder = |tb: &mut TreeBuilder<'_, ColorBrush>| {
+    let with_tree_builder = |tb: &mut TreeBuilder<'_, ColorBrush, BrushTransform>| {
         // Make the first word bigger
         tb.push_style_modification_span(&[StyleProperty::FontSize(68.)]);
         tb.push_text(&text[..8]);

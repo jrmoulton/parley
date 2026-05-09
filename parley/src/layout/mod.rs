@@ -43,19 +43,21 @@ pub use crate::editing::{Cursor, Selection};
 
 // TODO - Move the following to `style` module and submodules.
 
-use crate::style::Brush;
+use crate::style::StyleValue;
 use crate::{LineHeight, OverflowWrap, TextWrapMode};
 
 #[allow(clippy::partial_pub_fields)]
 /// Style properties.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Style<B: Brush> {
+pub struct Style<B: StyleValue, BT: StyleValue = ()> {
     /// Brush for drawing glyphs.
     pub brush: B,
+    /// Transform applied to the brush for drawing glyphs.
+    pub brush_transform: Option<BT>,
     /// Underline decoration.
-    pub underline: Option<Decoration<B>>,
+    pub underline: Option<Decoration<B, BT>>,
     /// Strikethrough decoration.
-    pub strikethrough: Option<Decoration<B>>,
+    pub strikethrough: Option<Decoration<B, BT>>,
     /// Partially resolved line height, either in in layout units or dependent on metrics
     pub(crate) line_height: LineHeight,
     /// Per-cluster overflow-wrap setting
@@ -69,9 +71,11 @@ pub struct Style<B: Brush> {
 
 /// Underline or strikethrough decoration.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Decoration<B: Brush> {
+pub struct Decoration<B: StyleValue, BT: StyleValue = ()> {
     /// Brush used to draw the decoration.
     pub brush: B,
+    /// Transform applied to the brush used to draw the decoration.
+    pub brush_transform: Option<BT>,
     /// Offset of the decoration from the baseline. If `None`, use the metrics
     /// of the containing run.
     pub offset: Option<f32>,

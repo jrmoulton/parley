@@ -70,7 +70,7 @@ impl LineHeight {
 
 /// Properties that define a style.
 #[derive(Clone, PartialEq, Debug)]
-pub enum StyleProperty<'a, B: Brush> {
+pub enum StyleProperty<'a, B: StyleValue, BT: StyleValue = ()> {
     /// CSS `font-family` property value.
     FontFamily(FontFamily<'a>),
     /// Font size.
@@ -89,6 +89,8 @@ pub enum StyleProperty<'a, B: Brush> {
     Locale(Option<Language>),
     /// Brush for rendering text.
     Brush(B),
+    /// Transform applied to the brush for rendering text.
+    BrushTransform(Option<BT>),
     /// Underline decoration.
     Underline(bool),
     /// Offset of the underline decoration.
@@ -97,6 +99,8 @@ pub enum StyleProperty<'a, B: Brush> {
     UnderlineSize(Option<f32>),
     /// Brush for rendering the underline decoration.
     UnderlineBrush(Option<B>),
+    /// Transform applied to the brush for rendering the underline decoration.
+    UnderlineBrushTransform(Option<BT>),
     /// Strikethrough decoration.
     Strikethrough(bool),
     /// Offset of the strikethrough decoration.
@@ -105,6 +109,8 @@ pub enum StyleProperty<'a, B: Brush> {
     StrikethroughSize(Option<f32>),
     /// Brush for rendering the strikethrough decoration.
     StrikethroughBrush(Option<B>),
+    /// Transform applied to the brush for rendering the strikethrough decoration.
+    StrikethroughBrushTransform(Option<BT>),
     /// Line height.
     LineHeight(LineHeight),
     /// Extra spacing between words.
@@ -121,7 +127,7 @@ pub enum StyleProperty<'a, B: Brush> {
 
 /// Unresolved styles.
 #[derive(Clone, PartialEq, Debug)]
-pub struct TextStyle<'family, 'settings, B: Brush> {
+pub struct TextStyle<'family, 'settings, B: StyleValue, BT: StyleValue = ()> {
     /// CSS `font-family` property value.
     pub font_family: FontFamily<'family>,
     /// Font size.
@@ -140,6 +146,8 @@ pub struct TextStyle<'family, 'settings, B: Brush> {
     pub locale: Option<Language>,
     /// Brush for rendering text.
     pub brush: B,
+    /// Transform applied to the brush for rendering text.
+    pub brush_transform: Option<BT>,
     /// Underline decoration.
     pub has_underline: bool,
     /// Offset of the underline decoration.
@@ -148,6 +156,8 @@ pub struct TextStyle<'family, 'settings, B: Brush> {
     pub underline_size: Option<f32>,
     /// Brush for rendering the underline decoration.
     pub underline_brush: Option<B>,
+    /// Transform applied to the brush for rendering the underline decoration.
+    pub underline_brush_transform: Option<BT>,
     /// Strikethrough decoration.
     pub has_strikethrough: bool,
     /// Offset of the strikethrough decoration.
@@ -156,6 +166,8 @@ pub struct TextStyle<'family, 'settings, B: Brush> {
     pub strikethrough_size: Option<f32>,
     /// Brush for rendering the strikethrough decoration.
     pub strikethrough_brush: Option<B>,
+    /// Transform applied to the brush for rendering the strikethrough decoration.
+    pub strikethrough_brush_transform: Option<BT>,
     /// Line height.
     pub line_height: LineHeight,
     /// Extra spacing between words.
@@ -170,7 +182,7 @@ pub struct TextStyle<'family, 'settings, B: Brush> {
     pub text_wrap_mode: TextWrapMode,
 }
 
-impl<B: Brush> Default for TextStyle<'static, 'static, B> {
+impl<B: StyleValue, BT: StyleValue> Default for TextStyle<'static, 'static, B, BT> {
     fn default() -> Self {
         TextStyle {
             font_family: FontFamily::Source(Cow::Borrowed("sans-serif")),
@@ -182,14 +194,17 @@ impl<B: Brush> Default for TextStyle<'static, 'static, B> {
             font_features: FontFeatures::empty(),
             locale: None,
             brush: B::default(),
+            brush_transform: None,
             has_underline: false,
             underline_offset: None,
             underline_size: None,
             underline_brush: None,
+            underline_brush_transform: None,
             has_strikethrough: false,
             strikethrough_offset: None,
             strikethrough_size: None,
             strikethrough_brush: None,
+            strikethrough_brush_transform: None,
             line_height: LineHeight::default(),
             word_spacing: 0.0,
             letter_spacing: 0.0,
@@ -200,43 +215,45 @@ impl<B: Brush> Default for TextStyle<'static, 'static, B> {
     }
 }
 
-impl<'a, B: Brush> From<FontFamily<'a>> for StyleProperty<'a, B> {
+impl<'a, B: StyleValue, BT: StyleValue> From<FontFamily<'a>> for StyleProperty<'a, B, BT> {
     fn from(value: FontFamily<'a>) -> Self {
         StyleProperty::FontFamily(value)
     }
 }
 
-impl<'a, B: Brush> From<&'a [FontFamilyName<'a>]> for StyleProperty<'a, B> {
+impl<'a, B: StyleValue, BT: StyleValue> From<&'a [FontFamilyName<'a>]>
+    for StyleProperty<'a, B, BT>
+{
     fn from(value: &'a [FontFamilyName<'a>]) -> Self {
         StyleProperty::FontFamily(value.into())
     }
 }
 
-impl<'a, B: Brush> From<FontFamilyName<'a>> for StyleProperty<'a, B> {
+impl<'a, B: StyleValue, BT: StyleValue> From<FontFamilyName<'a>> for StyleProperty<'a, B, BT> {
     fn from(value: FontFamilyName<'a>) -> Self {
         StyleProperty::FontFamily(value.into())
     }
 }
 
-impl<'a, B: Brush> From<FontVariations<'a>> for StyleProperty<'a, B> {
+impl<'a, B: StyleValue, BT: StyleValue> From<FontVariations<'a>> for StyleProperty<'a, B, BT> {
     fn from(value: FontVariations<'a>) -> Self {
         StyleProperty::FontVariations(value)
     }
 }
 
-impl<'a, B: Brush> From<FontFeatures<'a>> for StyleProperty<'a, B> {
+impl<'a, B: StyleValue, BT: StyleValue> From<FontFeatures<'a>> for StyleProperty<'a, B, BT> {
     fn from(value: FontFeatures<'a>) -> Self {
         StyleProperty::FontFeatures(value)
     }
 }
 
-impl<B: Brush> From<GenericFamily> for StyleProperty<'_, B> {
+impl<B: StyleValue, BT: StyleValue> From<GenericFamily> for StyleProperty<'_, B, BT> {
     fn from(f: GenericFamily) -> Self {
         StyleProperty::FontFamily(f.into())
     }
 }
 
-impl<B: Brush> From<LineHeight> for StyleProperty<'_, B> {
+impl<B: StyleValue, BT: StyleValue> From<LineHeight> for StyleProperty<'_, B, BT> {
     fn from(value: LineHeight) -> Self {
         StyleProperty::LineHeight(value)
     }

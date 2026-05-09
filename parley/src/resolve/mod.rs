@@ -11,11 +11,11 @@ pub(crate) use range::RangedStyleBuilder;
 use alloc::{vec, vec::Vec};
 
 use super::style::{
-    Brush, FontFamily, FontFamilyName, FontFeature, FontFeatures, FontStyle, FontVariation,
+    FontFamily, FontFamilyName, FontFeature, FontFeatures, FontStyle, FontVariation,
     FontVariations, FontWeight, FontWidth, StyleProperty,
 };
 use crate::font::FontContext;
-use crate::style::TextStyle;
+use crate::style::{StyleValue, TextStyle};
 use crate::util::nearly_eq;
 use crate::{LineHeight, OverflowWrap, layout};
 use crate::{TextWrapMode, WordBreak};
@@ -26,8 +26,8 @@ use fontique::Language;
 
 /// Style with an associated range.
 #[derive(Debug, Clone)]
-pub(crate) struct RangedStyle<B: Brush> {
-    pub(crate) style: ResolvedStyle<B>,
+pub(crate) struct RangedStyle<B: StyleValue, BT: StyleValue = ()> {
+    pub(crate) style: ResolvedStyle<B, BT>,
     pub(crate) range: Range<usize>,
 }
 
@@ -39,8 +39,8 @@ pub(crate) struct StyleRun {
 }
 
 #[derive(Clone)]
-struct RangedProperty<B: Brush> {
-    property: ResolvedProperty<B>,
+struct RangedProperty<B: StyleValue, BT: StyleValue = ()> {
+    property: ResolvedProperty<B, BT>,
     range: Range<usize>,
 }
 
@@ -133,12 +133,12 @@ pub(crate) struct ResolveContext {
 }
 
 impl ResolveContext {
-    pub(crate) fn resolve_property<B: Brush>(
+    pub(crate) fn resolve_property<B: StyleValue, BT: StyleValue>(
         &mut self,
         fcx: &mut FontContext,
-        property: &StyleProperty<'_, B>,
+        property: &StyleProperty<'_, B, BT>,
         scale: f32,
-    ) -> ResolvedProperty<B> {
+    ) -> ResolvedProperty<B, BT> {
         use ResolvedProperty::*;
         match property {
             StyleProperty::FontFamily(value) => FontFamily(self.resolve_font_family(fcx, value)),
@@ -150,16 +150,21 @@ impl ResolveContext {
             StyleProperty::FontFeatures(value) => FontFeatures(self.resolve_features(value)),
             StyleProperty::Locale(value) => Locale(*value),
             StyleProperty::Brush(value) => Brush(value.clone()),
+            StyleProperty::BrushTransform(value) => BrushTransform(value.clone()),
             StyleProperty::Underline(value) => Underline(*value),
             StyleProperty::UnderlineOffset(value) => UnderlineOffset(value.map(|x| x * scale)),
             StyleProperty::UnderlineSize(value) => UnderlineSize(value.map(|x| x * scale)),
             StyleProperty::UnderlineBrush(value) => UnderlineBrush(value.clone()),
+            StyleProperty::UnderlineBrushTransform(value) => UnderlineBrushTransform(value.clone()),
             StyleProperty::Strikethrough(value) => Strikethrough(*value),
             StyleProperty::StrikethroughOffset(value) => {
                 StrikethroughOffset(value.map(|x| x * scale))
             }
             StyleProperty::StrikethroughSize(value) => StrikethroughSize(value.map(|x| x * scale)),
             StyleProperty::StrikethroughBrush(value) => StrikethroughBrush(value.clone()),
+            StyleProperty::StrikethroughBrushTransform(value) => {
+                StrikethroughBrushTransform(value.clone())
+            }
             StyleProperty::LineHeight(value) => LineHeight(value.scale(scale)),
             StyleProperty::WordSpacing(value) => WordSpacing(*value * scale),
             StyleProperty::LetterSpacing(value) => LetterSpacing(*value * scale),
@@ -169,12 +174,12 @@ impl ResolveContext {
         }
     }
 
-    pub(crate) fn resolve_entire_style_set<B: Brush>(
+    pub(crate) fn resolve_entire_style_set<B: StyleValue, BT: StyleValue>(
         &mut self,
         fcx: &mut FontContext,
-        raw_style: &TextStyle<'_, '_, B>,
+        raw_style: &TextStyle<'_, '_, B, BT>,
         scale: f32,
-    ) -> ResolvedStyle<B> {
+    ) -> ResolvedStyle<B, BT> {
         ResolvedStyle {
             font_family: self.resolve_font_family(fcx, &raw_style.font_family),
             font_size: raw_style.font_size * scale,
@@ -185,17 +190,20 @@ impl ResolveContext {
             font_features: self.resolve_features(&raw_style.font_features),
             locale: raw_style.locale,
             brush: raw_style.brush.clone(),
+            brush_transform: raw_style.brush_transform.clone(),
             underline: ResolvedDecoration {
                 enabled: raw_style.has_underline,
                 offset: raw_style.underline_offset.map(|x| x * scale),
                 size: raw_style.underline_size.map(|x| x * scale),
                 brush: raw_style.underline_brush.clone(),
+                brush_transform: raw_style.underline_brush_transform.clone(),
             },
             strikethrough: ResolvedDecoration {
                 enabled: raw_style.has_strikethrough,
                 offset: raw_style.strikethrough_offset.map(|x| x * scale),
                 size: raw_style.strikethrough_size.map(|x| x * scale),
                 brush: raw_style.strikethrough_brush.clone(),
+                brush_transform: raw_style.strikethrough_brush_transform.clone(),
             },
             line_height: raw_style.line_height.scale(scale),
             word_spacing: raw_style.word_spacing * scale,
@@ -340,7 +348,7 @@ impl ResolveContext {
 
 /// Style property with resolved resources.
 #[derive(Clone, PartialEq)]
-pub(crate) enum ResolvedProperty<B: Brush> {
+pub(crate) enum ResolvedProperty<B: StyleValue, BT: StyleValue = ()> {
     /// `font-family`.
     FontFamily(Resolved<FamilyId>),
     /// Font size.
@@ -359,6 +367,8 @@ pub(crate) enum ResolvedProperty<B: Brush> {
     Locale(Option<Language>),
     /// Brush for rendering text.
     Brush(B),
+    /// Transform applied to the brush for rendering text.
+    BrushTransform(Option<BT>),
     /// Underline decoration.
     Underline(bool),
     /// Offset of the underline decoration.
@@ -367,6 +377,8 @@ pub(crate) enum ResolvedProperty<B: Brush> {
     UnderlineSize(Option<f32>),
     /// Brush for rendering the underline decoration.
     UnderlineBrush(Option<B>),
+    /// Transform applied to the brush for rendering the underline decoration.
+    UnderlineBrushTransform(Option<BT>),
     /// Strikethrough decoration.
     Strikethrough(bool),
     /// Offset of the strikethrough decoration.
@@ -375,6 +387,8 @@ pub(crate) enum ResolvedProperty<B: Brush> {
     StrikethroughSize(Option<f32>),
     /// Brush for rendering the strikethrough decoration.
     StrikethroughBrush(Option<B>),
+    /// Transform applied to the brush for rendering the strikethrough decoration.
+    StrikethroughBrushTransform(Option<BT>),
     /// Line height.
     LineHeight(LineHeight),
     /// Extra spacing between words.
@@ -390,8 +404,8 @@ pub(crate) enum ResolvedProperty<B: Brush> {
 }
 
 /// Flattened group of style properties.
-#[derive(Clone, PartialEq, Debug, Default)]
-pub(crate) struct ResolvedStyle<B: Brush> {
+#[derive(Clone, PartialEq, Debug)]
+pub(crate) struct ResolvedStyle<B: StyleValue, BT: StyleValue = ()> {
     /// `font-family`.
     pub(crate) font_family: Resolved<FamilyId>,
     /// Font size.
@@ -410,10 +424,12 @@ pub(crate) struct ResolvedStyle<B: Brush> {
     pub(crate) locale: Option<Language>,
     /// Brush for rendering text.
     pub(crate) brush: B,
+    /// Transform applied to the brush for rendering text.
+    pub(crate) brush_transform: Option<BT>,
     /// Underline decoration.
-    pub(crate) underline: ResolvedDecoration<B>,
+    pub(crate) underline: ResolvedDecoration<B, BT>,
     /// Strikethrough decoration.
-    pub(crate) strikethrough: ResolvedDecoration<B>,
+    pub(crate) strikethrough: ResolvedDecoration<B, BT>,
     /// Line height.
     pub(crate) line_height: LineHeight,
     /// Extra spacing between words.
@@ -428,9 +444,9 @@ pub(crate) struct ResolvedStyle<B: Brush> {
     pub(crate) text_wrap_mode: TextWrapMode,
 }
 
-impl<B: Brush> ResolvedStyle<B> {
+impl<B: StyleValue, BT: StyleValue> ResolvedStyle<B, BT> {
     /// Applies the specified property to this style.
-    pub(crate) fn apply(&mut self, property: ResolvedProperty<B>) {
+    pub(crate) fn apply(&mut self, property: ResolvedProperty<B, BT>) {
         use ResolvedProperty::*;
         match property {
             FontFamily(value) => self.font_family = value,
@@ -442,14 +458,17 @@ impl<B: Brush> ResolvedStyle<B> {
             FontFeatures(value) => self.font_features = value,
             Locale(value) => self.locale = value,
             Brush(value) => self.brush = value,
+            BrushTransform(value) => self.brush_transform = value,
             Underline(value) => self.underline.enabled = value,
             UnderlineOffset(value) => self.underline.offset = value,
             UnderlineSize(value) => self.underline.size = value,
             UnderlineBrush(value) => self.underline.brush = value,
+            UnderlineBrushTransform(value) => self.underline.brush_transform = value,
             Strikethrough(value) => self.strikethrough.enabled = value,
             StrikethroughOffset(value) => self.strikethrough.offset = value,
             StrikethroughSize(value) => self.strikethrough.size = value,
             StrikethroughBrush(value) => self.strikethrough.brush = value,
+            StrikethroughBrushTransform(value) => self.strikethrough.brush_transform = value,
             LineHeight(value) => self.line_height = value,
             WordSpacing(value) => self.word_spacing = value,
             LetterSpacing(value) => self.letter_spacing = value,
@@ -459,7 +478,7 @@ impl<B: Brush> ResolvedStyle<B> {
         }
     }
 
-    pub(crate) fn check(&self, property: &ResolvedProperty<B>) -> bool {
+    pub(crate) fn check(&self, property: &ResolvedProperty<B, BT>) -> bool {
         use ResolvedProperty::*;
         match property {
             FontFamily(value) => self.font_family == *value,
@@ -471,14 +490,17 @@ impl<B: Brush> ResolvedStyle<B> {
             FontFeatures(value) => self.font_features == *value,
             Locale(value) => self.locale == *value,
             Brush(value) => self.brush == *value,
+            BrushTransform(value) => self.brush_transform == *value,
             Underline(value) => self.underline.enabled == *value,
             UnderlineOffset(value) => self.underline.offset == *value,
             UnderlineSize(value) => self.underline.size == *value,
             UnderlineBrush(value) => self.underline.brush == *value,
+            UnderlineBrushTransform(value) => self.underline.brush_transform == *value,
             Strikethrough(value) => self.strikethrough.enabled == *value,
             StrikethroughOffset(value) => self.strikethrough.offset == *value,
             StrikethroughSize(value) => self.strikethrough.size == *value,
             StrikethroughBrush(value) => self.strikethrough.brush == *value,
+            StrikethroughBrushTransform(value) => self.strikethrough.brush_transform == *value,
             LineHeight(value) => self.line_height.nearly_eq(*value),
             WordSpacing(value) => nearly_eq(self.word_spacing, *value),
             LetterSpacing(value) => nearly_eq(self.letter_spacing, *value),
@@ -488,9 +510,10 @@ impl<B: Brush> ResolvedStyle<B> {
         }
     }
 
-    pub(crate) fn as_layout_style(&self) -> layout::Style<B> {
+    pub(crate) fn as_layout_style(&self) -> layout::Style<B, BT> {
         layout::Style {
             brush: self.brush.clone(),
+            brush_transform: self.brush_transform.clone(),
             underline: self.underline.as_layout_decoration(&self.brush),
             strikethrough: self.strikethrough.as_layout_decoration(&self.brush),
             line_height: self.line_height,
@@ -502,9 +525,34 @@ impl<B: Brush> ResolvedStyle<B> {
     }
 }
 
+impl<B: StyleValue, BT: StyleValue> Default for ResolvedStyle<B, BT> {
+    fn default() -> Self {
+        Self {
+            font_family: Resolved::default(),
+            font_size: 0.0,
+            font_width: FontWidth::default(),
+            font_style: FontStyle::default(),
+            font_weight: FontWeight::default(),
+            font_variations: Resolved::default(),
+            font_features: Resolved::default(),
+            locale: None,
+            brush: B::default(),
+            brush_transform: None,
+            underline: ResolvedDecoration::default(),
+            strikethrough: ResolvedDecoration::default(),
+            line_height: LineHeight::default(),
+            word_spacing: 0.0,
+            letter_spacing: 0.0,
+            word_break: WordBreak::default(),
+            overflow_wrap: OverflowWrap::default(),
+            text_wrap_mode: TextWrapMode::default(),
+        }
+    }
+}
+
 /// Underline or strikethrough decoration.
-#[derive(Clone, PartialEq, Default, Debug)]
-pub(crate) struct ResolvedDecoration<B: Brush> {
+#[derive(Clone, PartialEq, Debug)]
+pub(crate) struct ResolvedDecoration<B: StyleValue, BT: StyleValue = ()> {
     /// True if the decoration is enabled.
     pub(crate) enabled: bool,
     /// Offset of the decoration from the baseline.
@@ -513,19 +561,37 @@ pub(crate) struct ResolvedDecoration<B: Brush> {
     pub(crate) size: Option<f32>,
     /// Brush for the decoration.
     pub(crate) brush: Option<B>,
+    /// Transform applied to the brush for the decoration.
+    pub(crate) brush_transform: Option<BT>,
 }
 
-impl<B: Brush> ResolvedDecoration<B> {
+impl<B: StyleValue, BT: StyleValue> ResolvedDecoration<B, BT> {
     /// Convert into a layout Decoration (filtering out disabled decorations)
-    pub(crate) fn as_layout_decoration(&self, default_brush: &B) -> Option<layout::Decoration<B>> {
+    pub(crate) fn as_layout_decoration(
+        &self,
+        default_brush: &B,
+    ) -> Option<layout::Decoration<B, BT>> {
         if self.enabled {
             Some(layout::Decoration {
                 brush: self.brush.clone().unwrap_or_else(|| default_brush.clone()),
+                brush_transform: self.brush_transform.clone(),
                 offset: self.offset,
                 size: self.size,
             })
         } else {
             None
+        }
+    }
+}
+
+impl<B: StyleValue, BT: StyleValue> Default for ResolvedDecoration<B, BT> {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            offset: None,
+            size: None,
+            brush: None,
+            brush_transform: None,
         }
     }
 }

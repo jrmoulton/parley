@@ -7,7 +7,7 @@ use crate::analysis::cluster::Whitespace;
 use crate::layout::{Affinity, BreakReason, Cluster, ClusterSide, Layout, Line};
 #[cfg(feature = "accesskit")]
 use crate::layout::{ClusterPath, LayoutAccessibility};
-use crate::style::Brush;
+use crate::style::StyleValue;
 #[cfg(feature = "accesskit")]
 use accesskit::TextPosition;
 
@@ -20,7 +20,11 @@ pub struct Cursor {
 
 impl Cursor {
     /// Creates a new cursor from the given byte index and affinity.
-    pub fn from_byte_index<B: Brush>(layout: &Layout<B>, index: usize, affinity: Affinity) -> Self {
+    pub fn from_byte_index<B: StyleValue, BT: StyleValue>(
+        layout: &Layout<B, BT>,
+        index: usize,
+        affinity: Affinity,
+    ) -> Self {
         if let Some(cluster) = Cluster::from_byte_index(layout, index) {
             let index = cluster.text_range().start;
             Self {
@@ -41,7 +45,11 @@ impl Cursor {
     }
 
     /// Creates a new cursor from the given coordinates.
-    pub fn from_point<B: Brush>(layout: &Layout<B>, x: f32, y: f32) -> Self {
+    pub fn from_point<B: StyleValue, BT: StyleValue>(
+        layout: &Layout<B, BT>,
+        x: f32,
+        y: f32,
+    ) -> Self {
         let (index, affinity) = if let Some((cluster, side)) = Cluster::from_point(layout, x, y) {
             let is_leading = side == ClusterSide::Left;
             if cluster.is_rtl() {
@@ -67,9 +75,9 @@ impl Cursor {
     }
 
     #[cfg(feature = "accesskit")]
-    pub fn from_access_position<B: Brush>(
+    pub fn from_access_position<B: StyleValue, BT: StyleValue>(
         pos: &TextPosition,
-        layout: &Layout<B>,
+        layout: &Layout<B, BT>,
         layout_access: &LayoutAccessibility,
     ) -> Option<Self> {
         let span_path = layout_access.span_paths_by_access_id.get(&pos.node)?;
@@ -81,9 +89,9 @@ impl Cursor {
         Some(Self::from_byte_index(layout, index, Affinity::Downstream))
     }
 
-    pub(crate) fn from_cluster<B: Brush>(
-        layout: &Layout<B>,
-        cluster: Cluster<'_, B>,
+    pub(crate) fn from_cluster<B: StyleValue, BT: StyleValue>(
+        layout: &Layout<B, BT>,
+        cluster: Cluster<'_, B, BT>,
         moving_right: bool,
     ) -> Self {
         Self::from_byte_index(
@@ -109,14 +117,14 @@ impl Cursor {
     /// Returns a new cursor that is guaranteed to be within the bounds of the
     /// given layout.
     #[must_use]
-    pub fn refresh<B: Brush>(&self, layout: &Layout<B>) -> Self {
+    pub fn refresh<B: StyleValue, BT: StyleValue>(&self, layout: &Layout<B, BT>) -> Self {
         Self::from_byte_index(layout, self.index, self.affinity)
     }
 
     /// Returns a new cursor that is positioned at the previous cluster boundary
     /// in visual order.
     #[must_use]
-    pub fn previous_visual<B: Brush>(&self, layout: &Layout<B>) -> Self {
+    pub fn previous_visual<B: StyleValue, BT: StyleValue>(&self, layout: &Layout<B, BT>) -> Self {
         let [left, right] = self.visual_clusters(layout);
         if let (Some(left), Some(right)) = (&left, &right) {
             if left.is_soft_line_break() {
@@ -151,7 +159,7 @@ impl Cursor {
     /// Returns a new cursor that is positioned at the next cluster boundary
     /// in visual order.
     #[must_use]
-    pub fn next_visual<B: Brush>(&self, layout: &Layout<B>) -> Self {
+    pub fn next_visual<B: StyleValue, BT: StyleValue>(&self, layout: &Layout<B, BT>) -> Self {
         let [left, right] = self.visual_clusters(layout);
         if let (Some(left), Some(right)) = (&left, &right) {
             if left.is_soft_line_break() {
@@ -192,7 +200,7 @@ impl Cursor {
     /// Returns a new cursor that is positioned at the next word boundary
     /// in visual order.
     #[must_use]
-    pub fn next_visual_word<B: Brush>(&self, layout: &Layout<B>) -> Self {
+    pub fn next_visual_word<B: StyleValue, BT: StyleValue>(&self, layout: &Layout<B, BT>) -> Self {
         let mut cur = *self;
         loop {
             let next = cur.next_visual(layout);
@@ -217,7 +225,10 @@ impl Cursor {
     /// Returns a new cursor that is positioned at the previous word boundary
     /// in visual order.
     #[must_use]
-    pub fn previous_visual_word<B: Brush>(&self, layout: &Layout<B>) -> Self {
+    pub fn previous_visual_word<B: StyleValue, BT: StyleValue>(
+        &self,
+        layout: &Layout<B, BT>,
+    ) -> Self {
         let mut cur = *self;
         loop {
             let next = cur.previous_visual(layout);
@@ -245,7 +256,7 @@ impl Cursor {
     /// Returns a new cursor that is positioned at the next word boundary
     /// in logical order.
     #[must_use]
-    pub fn next_logical_word<B: Brush>(&self, layout: &Layout<B>) -> Self {
+    pub fn next_logical_word<B: StyleValue, BT: StyleValue>(&self, layout: &Layout<B, BT>) -> Self {
         let [left, right] = self.logical_clusters(layout);
         if let Some(cluster) = right.or(left) {
             let start = cluster.clone();
@@ -261,7 +272,10 @@ impl Cursor {
     /// Returns a new cursor that is positioned at the previous word boundary
     /// in logical order.
     #[must_use]
-    pub fn previous_logical_word<B: Brush>(&self, layout: &Layout<B>) -> Self {
+    pub fn previous_logical_word<B: StyleValue, BT: StyleValue>(
+        &self,
+        layout: &Layout<B, BT>,
+    ) -> Self {
         let [left, right] = self.logical_clusters(layout);
         if let Some(cluster) = left.or(right) {
             let cluster = cluster.previous_logical_word().unwrap_or(cluster);
@@ -274,7 +288,11 @@ impl Cursor {
     /// in layout space.
     ///
     /// The `width` parameter defines the width of the resulting rectangle.
-    pub fn geometry<B: Brush>(&self, layout: &Layout<B>, width: f32) -> BoundingBox {
+    pub fn geometry<B: StyleValue, BT: StyleValue>(
+        &self,
+        layout: &Layout<B, BT>,
+        width: f32,
+    ) -> BoundingBox {
         match self.visual_clusters(layout) {
             [Some(left), Some(right)] => {
                 if left.is_end_of_line() {
@@ -306,10 +324,10 @@ impl Cursor {
     /// position.
     ///
     /// The order in the array is upstream followed by downstream.
-    pub fn logical_clusters<'a, B: Brush>(
+    pub fn logical_clusters<'a, B: StyleValue, BT: StyleValue>(
         &self,
-        layout: &'a Layout<B>,
-    ) -> [Option<Cluster<'a, B>>; 2] {
+        layout: &'a Layout<B, BT>,
+    ) -> [Option<Cluster<'a, B, BT>>; 2] {
         let upstream = self
             .index
             .checked_sub(1)
@@ -322,10 +340,10 @@ impl Cursor {
     /// position.
     ///
     /// The order in the array is left followed by right.
-    pub fn visual_clusters<'a, B: Brush>(
+    pub fn visual_clusters<'a, B: StyleValue, BT: StyleValue>(
         &self,
-        layout: &'a Layout<B>,
-    ) -> [Option<Cluster<'a, B>>; 2] {
+        layout: &'a Layout<B, BT>,
+    ) -> [Option<Cluster<'a, B, BT>>; 2] {
         if self.affinity == Affinity::Upstream {
             if let Some(cluster) = self.upstream_cluster(layout) {
                 if cluster.is_rtl() {
@@ -359,25 +377,34 @@ impl Cursor {
         }
     }
 
-    pub(crate) fn line<B: Brush>(self, layout: &Layout<B>) -> Option<(usize, Line<'_, B>)> {
+    pub(crate) fn line<B: StyleValue, BT: StyleValue>(
+        self,
+        layout: &Layout<B, BT>,
+    ) -> Option<(usize, Line<'_, B, BT>)> {
         let geometry = self.geometry(layout, 0.0);
         layout.line_for_offset(geometry.y0 as f32)
     }
 
-    pub(crate) fn upstream_cluster<B: Brush>(self, layout: &Layout<B>) -> Option<Cluster<'_, B>> {
+    pub(crate) fn upstream_cluster<B: StyleValue, BT: StyleValue>(
+        self,
+        layout: &Layout<B, BT>,
+    ) -> Option<Cluster<'_, B, BT>> {
         self.index
             .checked_sub(1)
             .and_then(|index| Cluster::from_byte_index(layout, index))
     }
 
-    pub(crate) fn downstream_cluster<B: Brush>(self, layout: &Layout<B>) -> Option<Cluster<'_, B>> {
+    pub(crate) fn downstream_cluster<B: StyleValue, BT: StyleValue>(
+        self,
+        layout: &Layout<B, BT>,
+    ) -> Option<Cluster<'_, B, BT>> {
         Cluster::from_byte_index(layout, self.index)
     }
 
     #[cfg(feature = "accesskit")]
-    pub fn to_access_position<B: Brush>(
+    pub fn to_access_position<B: StyleValue, BT: StyleValue>(
         &self,
-        layout: &Layout<B>,
+        layout: &Layout<B, BT>,
         layout_access: &LayoutAccessibility,
     ) -> Option<TextPosition> {
         if layout.data.text_len == 0 {
@@ -436,7 +463,11 @@ fn affinity_for_dir(is_rtl: bool, moving_right: bool) -> Affinity {
     }
 }
 
-fn cursor_rect<B: Brush>(cluster: &Cluster<'_, B>, at_end: bool, size: f32) -> BoundingBox {
+fn cursor_rect<B: StyleValue, BT: StyleValue>(
+    cluster: &Cluster<'_, B, BT>,
+    at_end: bool,
+    size: f32,
+) -> BoundingBox {
     let mut line_x = cluster.visual_offset().unwrap_or_default();
     if at_end {
         line_x += cluster.advance();
@@ -451,7 +482,10 @@ fn cursor_rect<B: Brush>(cluster: &Cluster<'_, B>, at_end: bool, size: f32) -> B
     )
 }
 
-fn last_line_cursor_rect<B: Brush>(layout: &Layout<B>, size: f32) -> BoundingBox {
+fn last_line_cursor_rect<B: StyleValue, BT: StyleValue>(
+    layout: &Layout<B, BT>,
+    size: f32,
+) -> BoundingBox {
     if let Some(line) = layout.get(layout.len().saturating_sub(1)) {
         let metrics = line.metrics();
         BoundingBox::new(

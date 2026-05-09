@@ -7,19 +7,19 @@ use crate::layout::data::{LayoutItemKind, LineData};
 use crate::layout::glyph::Glyph;
 use crate::layout::layout::Layout;
 use crate::layout::run::Run;
-use crate::style::Brush;
+use crate::style::StyleValue;
 use crate::{InlineBox, InlineBoxKind};
 use core::ops::Range;
 
 /// Line in a text layout.
 #[derive(Copy, Clone)]
-pub struct Line<'a, B: Brush> {
-    pub(crate) layout: &'a Layout<B>,
+pub struct Line<'a, B: StyleValue, BT: StyleValue = ()> {
+    pub(crate) layout: &'a Layout<B, BT>,
     pub(crate) index: u32,
     pub(crate) data: &'a LineData,
 }
 
-impl<'a, B: Brush> Line<'a, B> {
+impl<'a, B: StyleValue, BT: StyleValue> Line<'a, B, BT> {
     /// Returns the metrics for the line.
     pub fn metrics(&self) -> &LineMetrics {
         &self.data.metrics
@@ -45,7 +45,7 @@ impl<'a, B: Brush> Line<'a, B> {
     }
 
     /// Returns the line item at the specified index.
-    pub(crate) fn item(&self, index: usize) -> Option<LineItem<'a, B>> {
+    pub(crate) fn item(&self, index: usize) -> Option<LineItem<'a, B, BT>> {
         let original_index = index;
         let index = self.data.item_range.start + index;
         if index >= self.data.item_range.end {
@@ -68,12 +68,12 @@ impl<'a, B: Brush> Line<'a, B> {
     }
 
     /// Returns an iterator over the runs for the line.
-    pub fn runs(&self) -> impl Iterator<Item = Run<'a, B>> + 'a + Clone {
+    pub fn runs(&self) -> impl Iterator<Item = Run<'a, B, BT>> + 'a + Clone {
         self.items_nonpositioned().filter_map(|item| item.run())
     }
 
     /// Returns an iterator over the non-glyph runs and inline boxes for the line.
-    pub(crate) fn items_nonpositioned(&self) -> impl Iterator<Item = LineItem<'a, B>> + Clone {
+    pub(crate) fn items_nonpositioned(&self) -> impl Iterator<Item = LineItem<'a, B, BT>> + Clone {
         let copy = self.clone();
         let line_items = &copy.layout.data.line_items[self.data.item_range.clone()];
         line_items
@@ -94,7 +94,7 @@ impl<'a, B: Brush> Line<'a, B> {
     }
 
     /// Returns an iterator over the glyph runs for the line.
-    pub fn items(&self) -> impl Iterator<Item = PositionedLayoutItem<'a, B>> + 'a + Clone {
+    pub fn items(&self) -> impl Iterator<Item = PositionedLayoutItem<'a, B, BT>> + 'a + Clone {
         GlyphRunIter {
             line: self.clone(),
             item_index: 0,
@@ -152,13 +152,13 @@ impl LineMetrics {
 
 /// A line item and its corresponding data (a run or inline box). Unlike a
 /// [`PositionedLayoutItem`], runs are not guaranteed to be split by style.
-pub(crate) enum LineItem<'a, B: Brush> {
-    Run(Run<'a, B>),
+pub(crate) enum LineItem<'a, B: StyleValue, BT: StyleValue = ()> {
+    Run(Run<'a, B, BT>),
     InlineBox(&'a InlineBox),
 }
 
-impl<'a, B: Brush> LineItem<'a, B> {
-    pub(crate) fn run(self) -> Option<Run<'a, B>> {
+impl<'a, B: StyleValue, BT: StyleValue> LineItem<'a, B, BT> {
+    pub(crate) fn run(self) -> Option<Run<'a, B, BT>> {
         match self {
             LineItem::Run(run) => Some(run),
             _ => None,
@@ -168,8 +168,8 @@ impl<'a, B: Brush> LineItem<'a, B> {
 
 /// The computed result of an item (glyph run or inline box) within a layout
 #[derive(Clone)]
-pub enum PositionedLayoutItem<'a, B: Brush> {
-    GlyphRun(GlyphRun<'a, B>),
+pub enum PositionedLayoutItem<'a, B: StyleValue, BT: StyleValue = ()> {
+    GlyphRun(GlyphRun<'a, B, BT>),
     InlineBox(PositionedInlineBox),
 }
 
@@ -186,9 +186,9 @@ pub struct PositionedInlineBox {
 
 /// Sequence of fully positioned glyphs with the same style.
 #[derive(Clone)]
-pub struct GlyphRun<'a, B: Brush> {
-    run: Run<'a, B>,
-    style: &'a Style<B>,
+pub struct GlyphRun<'a, B: StyleValue, BT: StyleValue = ()> {
+    run: Run<'a, B, BT>,
+    style: &'a Style<B, BT>,
     glyph_start: usize,
     glyph_count: usize,
     offset: f32,
@@ -196,14 +196,14 @@ pub struct GlyphRun<'a, B: Brush> {
     advance: f32,
 }
 
-impl<'a, B: Brush> GlyphRun<'a, B> {
+impl<'a, B: StyleValue, BT: StyleValue> GlyphRun<'a, B, BT> {
     /// Returns the underlying run.
-    pub fn run(&self) -> &Run<'a, B> {
+    pub fn run(&self) -> &Run<'a, B, BT> {
         &self.run
     }
 
     /// Returns the associated style.
-    pub fn style(&self) -> &Style<B> {
+    pub fn style(&self) -> &Style<B, BT> {
         self.style
     }
 
@@ -245,15 +245,15 @@ impl<'a, B: Brush> GlyphRun<'a, B> {
 }
 
 #[derive(Clone)]
-struct GlyphRunIter<'a, B: Brush> {
-    line: Line<'a, B>,
+struct GlyphRunIter<'a, B: StyleValue, BT: StyleValue = ()> {
+    line: Line<'a, B, BT>,
     item_index: usize,
     glyph_start: usize,
     offset: f32,
 }
 
-impl<'a, B: Brush> Iterator for GlyphRunIter<'a, B> {
-    type Item = PositionedLayoutItem<'a, B>;
+impl<'a, B: StyleValue, BT: StyleValue> Iterator for GlyphRunIter<'a, B, BT> {
+    type Item = PositionedLayoutItem<'a, B, BT>;
 
     fn next(&mut self) -> Option<Self::Item> {
         loop {

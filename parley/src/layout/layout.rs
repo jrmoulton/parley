@@ -5,7 +5,7 @@ use crate::InlineBox;
 use crate::layout::alignment::align;
 use crate::layout::alignment::unjustify;
 use crate::layout::data::LayoutData;
-use crate::style::Brush;
+use crate::style::StyleValue;
 use core::cmp::Ordering;
 use core::fmt;
 
@@ -22,11 +22,11 @@ use crate::layout::{
 ///
 /// [`Debug`]: core::fmt::Debug
 #[derive(Clone)]
-pub struct Layout<B: Brush> {
-    pub(crate) data: LayoutData<B>,
+pub struct Layout<B: StyleValue, BT: StyleValue = ()> {
+    pub(crate) data: LayoutData<B, BT>,
 }
 
-impl<B: Brush> fmt::Debug for Layout<B> {
+impl<B: StyleValue, BT: StyleValue> fmt::Debug for Layout<B, BT> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         if f.alternate() {
             f.debug_struct("Layout").field("data", &self.data).finish()
@@ -43,7 +43,7 @@ impl<B: Brush> fmt::Debug for Layout<B> {
     }
 }
 
-impl<B: Brush> Layout<B> {
+impl<B: StyleValue, BT: StyleValue> Layout<B, BT> {
     /// Creates an empty layout.
     pub fn new() -> Self {
         Self::default()
@@ -55,7 +55,7 @@ impl<B: Brush> Layout<B> {
     }
 
     /// Returns the style collection for the layout.
-    pub fn styles(&self) -> &[Style<B>] {
+    pub fn styles(&self) -> &[Style<B, BT>] {
         &self.data.styles
     }
 
@@ -102,7 +102,7 @@ impl<B: Brush> Layout<B> {
     ///
     /// Returns `None` if the index is out of bounds, i.e. if it's
     /// not less than [`self.len()`](Self::len).
-    pub fn get(&self, index: usize) -> Option<Line<'_, B>> {
+    pub fn get(&self, index: usize) -> Option<Line<'_, B, BT>> {
         Some(Line {
             index: index as u32,
             layout: self,
@@ -126,7 +126,7 @@ impl<B: Brush> Layout<B> {
     /// Returns an iterator over the lines in the layout.
     pub fn lines(
         &self,
-    ) -> impl ExactSizeIterator<Item = Line<'_, B>> + DoubleEndedIterator + '_ + Clone {
+    ) -> impl ExactSizeIterator<Item = Line<'_, B, BT>> + DoubleEndedIterator + '_ + Clone {
         self.data
             .lines
             .iter()
@@ -152,7 +152,7 @@ impl<B: Brush> Layout<B> {
     }
 
     /// Returns line breaker to compute lines for the layout.
-    pub fn break_lines(&mut self) -> BreakLines<'_, B> {
+    pub fn break_lines(&mut self) -> BreakLines<'_, B, BT> {
         unjustify(&mut self.data);
         BreakLines::new(self)
     }
@@ -181,7 +181,7 @@ impl<B: Brush> Layout<B> {
 
     /// Returns the index and `Line` object for the line containing the
     /// given byte `index` in the source text.
-    pub(crate) fn line_for_byte_index(&self, index: usize) -> Option<(usize, Line<'_, B>)> {
+    pub(crate) fn line_for_byte_index(&self, index: usize) -> Option<(usize, Line<'_, B, BT>)> {
         let line_index = self
             .data
             .lines
@@ -204,7 +204,7 @@ impl<B: Brush> Layout<B> {
     /// The offset is specified in the direction orthogonal to line direction.
     /// For horizontal text, this is a vertical or y offset. If the offset is
     /// on a line boundary, it is considered to be contained by the later line.
-    pub(crate) fn line_for_offset(&self, offset: f32) -> Option<(usize, Line<'_, B>)> {
+    pub(crate) fn line_for_offset(&self, offset: f32) -> Option<(usize, Line<'_, B, BT>)> {
         if offset < 0.0 {
             return Some((0, self.get(0)?));
         }
@@ -225,7 +225,7 @@ impl<B: Brush> Layout<B> {
     }
 }
 
-impl<B: Brush> Default for Layout<B> {
+impl<B: StyleValue, BT: StyleValue> Default for Layout<B, BT> {
     fn default() -> Self {
         Self {
             data: LayoutData::default(),

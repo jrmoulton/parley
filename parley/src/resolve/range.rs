@@ -5,20 +5,22 @@
 
 use alloc::vec;
 
-use super::{Brush, RangedProperty, RangedStyle, ResolvedProperty, ResolvedStyle, StyleRun, Vec};
+use crate::style::StyleValue;
+
+use super::{RangedProperty, RangedStyle, ResolvedProperty, ResolvedStyle, StyleRun, Vec};
 use core::ops::{Bound, Range, RangeBounds};
 
 /// Builder for constructing an ordered sequence of non-overlapping ranged
 /// styles from a collection of ranged style properties.
 #[derive(Clone)]
-pub(crate) struct RangedStyleBuilder<B: Brush> {
-    properties: Vec<RangedProperty<B>>,
-    scratch_styles: Vec<RangedStyle<B>>,
-    root_style: ResolvedStyle<B>,
+pub(crate) struct RangedStyleBuilder<B: StyleValue, BT: StyleValue = ()> {
+    properties: Vec<RangedProperty<B, BT>>,
+    scratch_styles: Vec<RangedStyle<B, BT>>,
+    root_style: ResolvedStyle<B, BT>,
     len: usize,
 }
 
-impl<B: Brush> Default for RangedStyleBuilder<B> {
+impl<B: StyleValue, BT: StyleValue> Default for RangedStyleBuilder<B, BT> {
     fn default() -> Self {
         Self {
             properties: vec![],
@@ -32,11 +34,11 @@ impl<B: Brush> Default for RangedStyleBuilder<B> {
     }
 }
 
-impl<B: Brush> RangedStyleBuilder<B> {
+impl<B: StyleValue, BT: StyleValue> RangedStyleBuilder<B, BT> {
     /// Prepares the builder for accepting ranged properties for text of the specified length.
     ///
     /// The provided `root_style` is the default style applied to all text unless overridden.
-    pub(crate) fn begin(&mut self, root_style: ResolvedStyle<B>, len: usize) {
+    pub(crate) fn begin(&mut self, root_style: ResolvedStyle<B, BT>, len: usize) {
         self.properties.clear();
         self.scratch_styles.clear();
         self.root_style = root_style;
@@ -48,7 +50,7 @@ impl<B: Brush> RangedStyleBuilder<B> {
     /// # Panics
     ///
     /// If [`begin`](Self::begin) has not been called before using this method.
-    pub(crate) fn push_default(&mut self, property: ResolvedProperty<B>) {
+    pub(crate) fn push_default(&mut self, property: ResolvedProperty<B, BT>) {
         assert!(
             self.len != usize::MAX,
             "Internal error: Must call `begin` before setting properties on a `RangedStyleBuilder`."
@@ -61,7 +63,11 @@ impl<B: Brush> RangedStyleBuilder<B> {
     /// # Panics
     ///
     /// If [`begin`](Self::begin) has not been called before using this method.
-    pub(crate) fn push(&mut self, property: ResolvedProperty<B>, range: impl RangeBounds<usize>) {
+    pub(crate) fn push(
+        &mut self,
+        property: ResolvedProperty<B, BT>,
+        range: impl RangeBounds<usize>,
+    ) {
         assert!(
             self.len != usize::MAX,
             "Internal error: Must call `begin` before setting properties on a `RangedStyleBuilder`."
@@ -73,7 +79,7 @@ impl<B: Brush> RangedStyleBuilder<B> {
     /// Computes style table + style runs for the ranged properties.
     pub(crate) fn finish(
         &mut self,
-        style_table: &mut Vec<ResolvedStyle<B>>,
+        style_table: &mut Vec<ResolvedStyle<B, BT>>,
         style_runs: &mut Vec<StyleRun>,
     ) {
         style_table.clear();
@@ -177,7 +183,10 @@ struct SplitRange {
     last: Option<usize>,
 }
 
-fn split_range<B: Brush>(prop: &RangedProperty<B>, spans: &[RangedStyle<B>]) -> SplitRange {
+fn split_range<B: StyleValue, BT: StyleValue>(
+    prop: &RangedProperty<B, BT>,
+    spans: &[RangedStyle<B, BT>],
+) -> SplitRange {
     let mut range = SplitRange::default();
     let start_span_index =
         match spans.binary_search_by(|span| span.range.start.cmp(&prop.range.start)) {

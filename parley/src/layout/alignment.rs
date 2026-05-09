@@ -6,7 +6,7 @@ use super::{
     data::{ClusterData, LineItemData},
 };
 use crate::data::LayoutData;
-use crate::style::Brush;
+use crate::style::StyleValue;
 
 /// Alignment of a layout.
 #[derive(Copy, Clone, Default, PartialEq, Eq, Debug)]
@@ -58,8 +58,8 @@ impl Default for AlignmentOptions {
 ///
 /// If [`Alignment::Justify`] is requested, clusters' [`ClusterData::advance`] will be adjusted.
 /// Prior to re-line-breaking or re-aligning, [`unjustify`] has to be called.
-pub(crate) fn align<B: Brush>(
-    layout: &mut LayoutData<B>,
+pub(crate) fn align<B: StyleValue, BT: StyleValue>(
+    layout: &mut LayoutData<B, BT>,
     alignment: Alignment,
     options: AlignmentOptions,
 ) {
@@ -69,16 +69,16 @@ pub(crate) fn align<B: Brush>(
     }
     layout.is_aligned_justified = alignment == Alignment::Justify;
 
-    align_impl::<_, false>(layout, alignment, options);
+    align_impl::<_, _, false>(layout, alignment, options);
 }
 
 /// Removes previous justification applied to clusters.
 ///
 /// This is part of resetting state in preparation for re-line-breaking or re-aligning the same
 /// layout.
-pub(crate) fn unjustify<B: Brush>(layout: &mut LayoutData<B>) {
+pub(crate) fn unjustify<B: StyleValue, BT: StyleValue>(layout: &mut LayoutData<B, BT>) {
     if layout.is_aligned_justified {
-        align_impl::<_, true>(layout, Alignment::Justify, AlignmentOptions::default());
+        align_impl::<_, _, true>(layout, Alignment::Justify, AlignmentOptions::default());
         layout.is_aligned_justified = false;
     }
 }
@@ -92,8 +92,8 @@ pub(crate) fn unjustify<B: Brush>(layout: &mut LayoutData<B>) {
 ///
 /// Writing a separate function for undoing justification would be faster, but not by much, and
 /// doing it this way we are sure the calculations performed are equivalent.
-fn align_impl<B: Brush, const UNDO_JUSTIFICATION: bool>(
-    layout: &mut LayoutData<B>,
+fn align_impl<B: StyleValue, BT: StyleValue, const UNDO_JUSTIFICATION: bool>(
+    layout: &mut LayoutData<B, BT>,
     alignment: Alignment,
     options: AlignmentOptions,
 ) {

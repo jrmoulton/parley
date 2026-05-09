@@ -9,14 +9,14 @@ use crate::layout::glyph::Glyph;
 use crate::layout::layout::Layout;
 use crate::layout::line::{Line, LineItem};
 use crate::layout::run::Run;
-use crate::style::Brush;
+use crate::style::StyleValue;
 use core::ops::Range;
 
 /// Atomic unit of text.
 #[derive(Copy, Clone)]
-pub struct Cluster<'a, B: Brush> {
+pub struct Cluster<'a, B: StyleValue, BT: StyleValue = ()> {
     pub(crate) path: ClusterPath,
-    pub(crate) run: Run<'a, B>,
+    pub(crate) run: Run<'a, B, BT>,
     pub(crate) data: &'a ClusterData,
 }
 
@@ -31,9 +31,9 @@ pub enum ClusterSide {
     Right,
 }
 
-impl<'a, B: Brush> Cluster<'a, B> {
+impl<'a, B: StyleValue, BT: StyleValue> Cluster<'a, B, BT> {
     /// Returns the cluster for the given layout and byte index.
-    pub fn from_byte_index(layout: &'a Layout<B>, byte_index: usize) -> Option<Self> {
+    pub fn from_byte_index(layout: &'a Layout<B, BT>, byte_index: usize) -> Option<Self> {
         let mut path = ClusterPath::default();
         if let Some((line_index, line)) = layout.line_for_byte_index(byte_index) {
             path.line_index = line_index as u32;
@@ -57,7 +57,11 @@ impl<'a, B: Brush> Cluster<'a, B> {
     /// under the specified point then None will be returned.
     ///
     /// This is usually the expected behaviour when hit-testing clusters for "hover" or "click" functionality.
-    pub fn from_point_exact(layout: &'a Layout<B>, x: f32, y: f32) -> Option<(Self, ClusterSide)> {
+    pub fn from_point_exact(
+        layout: &'a Layout<B, BT>,
+        x: f32,
+        y: f32,
+    ) -> Option<(Self, ClusterSide)> {
         Cluster::from_point_impl(layout, x, y, true)
     }
 
@@ -65,13 +69,13 @@ impl<'a, B: Brush> Cluster<'a, B> {
     /// under the specified point but the point is within the overall layout area then it will return the nearest.
     ///
     /// This is usually the expected behaviour when hit-testing clusers for text selection or caret positioning.
-    pub fn from_point(layout: &'a Layout<B>, x: f32, y: f32) -> Option<(Self, ClusterSide)> {
+    pub fn from_point(layout: &'a Layout<B, BT>, x: f32, y: f32) -> Option<(Self, ClusterSide)> {
         Cluster::from_point_impl(layout, x, y, false)
     }
 
     /// Returns the cluster and side for the given layout and point.
     fn from_point_impl(
-        layout: &'a Layout<B>,
+        layout: &'a Layout<B, BT>,
         x: f32,
         y: f32,
         exact: bool,
@@ -128,12 +132,12 @@ impl<'a, B: Brush> Cluster<'a, B> {
     }
 
     /// Returns the line that contains the cluster.
-    pub fn line(&self) -> Line<'a, B> {
+    pub fn line(&self) -> Line<'a, B, BT> {
         self.run.layout.get(self.run.line_index as usize).unwrap()
     }
 
     /// Returns the run that contains the cluster.
-    pub fn run(&self) -> Run<'a, B> {
+    pub fn run(&self) -> Run<'a, B, BT> {
         self.run.clone()
     }
 
@@ -150,7 +154,7 @@ impl<'a, B: Brush> Cluster<'a, B> {
 
     /// Returns the first style that applies to the cluster. If the cluster contains multiple glyphs
     /// then this style may not apply to all glyphs in the cluster (see the `DIVERGENT_STYLES` flag)
-    pub fn first_style(&self) -> &Style<B> {
+    pub fn first_style(&self) -> &Style<B, BT> {
         &self.run.layout.styles()[usize::from(self.data.style_index)]
     }
 
@@ -505,17 +509,26 @@ impl ClusterPath {
     }
 
     /// Returns the line for this path and the specified layout.
-    pub fn line<'a, B: Brush>(&self, layout: &'a Layout<B>) -> Option<Line<'a, B>> {
+    pub fn line<'a, B: StyleValue, BT: StyleValue>(
+        &self,
+        layout: &'a Layout<B, BT>,
+    ) -> Option<Line<'a, B, BT>> {
         layout.get(self.line_index())
     }
 
     /// Returns the run for this path and the specified layout.
-    pub fn run<'a, B: Brush>(&self, layout: &'a Layout<B>) -> Option<Run<'a, B>> {
+    pub fn run<'a, B: StyleValue, BT: StyleValue>(
+        &self,
+        layout: &'a Layout<B, BT>,
+    ) -> Option<Run<'a, B, BT>> {
         self.line(layout)?.item(self.run_index())?.run()
     }
 
     /// Returns the cluster for this path and the specified layout.
-    pub fn cluster<'a, B: Brush>(&self, layout: &'a Layout<B>) -> Option<Cluster<'a, B>> {
+    pub fn cluster<'a, B: StyleValue, BT: StyleValue>(
+        &self,
+        layout: &'a Layout<B, BT>,
+    ) -> Option<Cluster<'a, B, BT>> {
         self.run(layout)?.get(self.logical_index())
     }
 }

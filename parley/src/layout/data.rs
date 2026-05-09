@@ -3,7 +3,7 @@
 
 use crate::inline_box::InlineBox;
 use crate::layout::{ContentWidths, Glyph, LineMetrics, RunMetrics, Style};
-use crate::style::Brush;
+use crate::style::StyleValue;
 use crate::util::nearly_zero;
 use crate::{FontData, IndentOptions, InlineBoxKind, LineHeight, OverflowWrap, TextWrapMode};
 use core::ops::Range;
@@ -214,7 +214,10 @@ impl LineItemData {
     /// If the item is a text run
     ///   - Determine if it consists entirely of whitespace (`is_whitespace` property)
     ///   - Determine if it has trailing whitespace (`has_trailing_whitespace` property)
-    pub(crate) fn compute_whitespace_properties<B: Brush>(&mut self, layout_data: &LayoutData<B>) {
+    pub(crate) fn compute_whitespace_properties<B: StyleValue, BT: StyleValue>(
+        &mut self,
+        layout_data: &LayoutData<B, BT>,
+    ) {
         // Skip items which are not text runs
         if self.kind != LayoutItemKind::TextRun {
             return;
@@ -264,7 +267,7 @@ pub(crate) struct LayoutItem {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) struct LayoutData<B: Brush> {
+pub(crate) struct LayoutData<B: StyleValue, BT: StyleValue = ()> {
     // General settings (directly from the "builder")
     /// The display scale factor
     pub(crate) scale: f32,
@@ -276,7 +279,7 @@ pub(crate) struct LayoutData<B: Brush> {
     pub(crate) text_len: usize,
 
     // Output of style resolution (input to line breaking)
-    pub(crate) styles: Vec<Style<B>>,
+    pub(crate) styles: Vec<Style<B, BT>>,
     pub(crate) inline_boxes: Vec<InlineBox>,
 
     // Output of shaping (input to line breaking)
@@ -314,7 +317,7 @@ pub(crate) struct LayoutData<B: Brush> {
     pub(crate) indent_options: IndentOptions,
 }
 
-impl<B: Brush> Default for LayoutData<B> {
+impl<B: StyleValue, BT: StyleValue> Default for LayoutData<B, BT> {
     fn default() -> Self {
         Self {
             scale: 1.,
@@ -344,7 +347,7 @@ impl<B: Brush> Default for LayoutData<B> {
     }
 }
 
-impl<B: Brush> LayoutData<B> {
+impl<B: StyleValue, BT: StyleValue> LayoutData<B, BT> {
     pub(crate) fn clear(&mut self) {
         self.scale = 1.;
         self.quantize = true;

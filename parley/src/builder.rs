@@ -5,7 +5,7 @@
 
 use super::FontContext;
 use super::context::LayoutContext;
-use super::style::{Brush, StyleProperty, TextStyle, WhiteSpaceCollapse};
+use super::style::{StyleProperty, StyleValue, TextStyle, WhiteSpaceCollapse};
 
 use super::layout::Layout;
 
@@ -18,15 +18,15 @@ use crate::resolve::{ResolvedStyle, StyleRun, tree::ItemKind};
 
 /// Builder for constructing a text layout with ranged attributes.
 #[must_use]
-pub struct RangedBuilder<'a, B: Brush> {
+pub struct RangedBuilder<'a, B: StyleValue, BT: StyleValue = ()> {
     pub(crate) scale: f32,
     pub(crate) quantize: bool,
-    pub(crate) lcx: &'a mut LayoutContext<B>,
+    pub(crate) lcx: &'a mut LayoutContext<B, BT>,
     pub(crate) fcx: &'a mut FontContext,
 }
 
-impl<B: Brush> RangedBuilder<'_, B> {
-    pub fn push_default<'a>(&mut self, property: impl Into<StyleProperty<'a, B>>) {
+impl<B: StyleValue, BT: StyleValue> RangedBuilder<'_, B, BT> {
+    pub fn push_default<'a>(&mut self, property: impl Into<StyleProperty<'a, B, BT>>) {
         let resolved = self
             .lcx
             .rcx
@@ -36,7 +36,7 @@ impl<B: Brush> RangedBuilder<'_, B> {
 
     pub fn push<'a>(
         &mut self,
-        property: impl Into<StyleProperty<'a, B>>,
+        property: impl Into<StyleProperty<'a, B, BT>>,
         range: impl RangeBounds<usize>,
     ) {
         let resolved = self
@@ -50,7 +50,7 @@ impl<B: Brush> RangedBuilder<'_, B> {
         self.lcx.inline_boxes.push(inline_box);
     }
 
-    pub fn build_into(self, layout: &mut Layout<B>, text: impl AsRef<str>) {
+    pub fn build_into(self, layout: &mut Layout<B, BT>, text: impl AsRef<str>) {
         // Apply RangedStyleBuilder styles directly to style-table/style-run state.
         self.lcx
             .ranged_style_builder
@@ -67,7 +67,7 @@ impl<B: Brush> RangedBuilder<'_, B> {
         );
     }
 
-    pub fn build(self, text: impl AsRef<str>) -> Layout<B> {
+    pub fn build(self, text: impl AsRef<str>) -> Layout<B, BT> {
         let mut layout = Layout::default();
         self.build_into(&mut layout, text);
         layout
@@ -77,16 +77,16 @@ impl<B: Brush> RangedBuilder<'_, B> {
 /// Builder for constructing a text layout from a style table and
 /// indexed style runs.
 #[must_use]
-pub struct StyleRunBuilder<'a, B: Brush> {
+pub struct StyleRunBuilder<'a, B: StyleValue, BT: StyleValue = ()> {
     pub(crate) scale: f32,
     pub(crate) quantize: bool,
     pub(crate) len: usize,
-    pub(crate) lcx: &'a mut LayoutContext<B>,
+    pub(crate) lcx: &'a mut LayoutContext<B, BT>,
     pub(crate) fcx: &'a mut FontContext,
     pub(crate) cursor: usize,
 }
 
-impl<B: Brush> StyleRunBuilder<'_, B> {
+impl<B: StyleValue, BT: StyleValue> StyleRunBuilder<'_, B, BT> {
     /// Reserves additional capacity for styles and runs.
     ///
     /// This is an optional optimization for callers that know counts
@@ -101,7 +101,7 @@ impl<B: Brush> StyleRunBuilder<'_, B> {
     /// returns its index.
     pub fn push_style<'family, 'settings>(
         &mut self,
-        style: TextStyle<'family, 'settings, B>,
+        style: TextStyle<'family, 'settings, B, BT>,
     ) -> u16 {
         let resolved = self
             .lcx
@@ -142,7 +142,7 @@ impl<B: Brush> StyleRunBuilder<'_, B> {
         self.lcx.inline_boxes.push(inline_box);
     }
 
-    pub fn build_into(self, layout: &mut Layout<B>, text: impl AsRef<str>) {
+    pub fn build_into(self, layout: &mut Layout<B, BT>, text: impl AsRef<str>) {
         assert!(
             self.cursor == self.len,
             "StyleRunBuilder requires runs that cover the full text"
@@ -157,7 +157,7 @@ impl<B: Brush> StyleRunBuilder<'_, B> {
         );
     }
 
-    pub fn build(self, text: impl AsRef<str>) -> Layout<B> {
+    pub fn build(self, text: impl AsRef<str>) -> Layout<B, BT> {
         let mut layout = Layout::default();
         self.build_into(&mut layout, text);
         layout
@@ -166,15 +166,15 @@ impl<B: Brush> StyleRunBuilder<'_, B> {
 
 /// Builder for constructing a text layout with a tree of attributes.
 #[must_use]
-pub struct TreeBuilder<'a, B: Brush> {
+pub struct TreeBuilder<'a, B: StyleValue, BT: StyleValue = ()> {
     pub(crate) scale: f32,
     pub(crate) quantize: bool,
-    pub(crate) lcx: &'a mut LayoutContext<B>,
+    pub(crate) lcx: &'a mut LayoutContext<B, BT>,
     pub(crate) fcx: &'a mut FontContext,
 }
 
-impl<B: Brush> TreeBuilder<'_, B> {
-    pub fn push_style_span(&mut self, style: TextStyle<'_, '_, B>) {
+impl<B: StyleValue, BT: StyleValue> TreeBuilder<'_, B, BT> {
+    pub fn push_style_span(&mut self, style: TextStyle<'_, '_, B, BT>) {
         let resolved = self
             .lcx
             .rcx
@@ -184,10 +184,11 @@ impl<B: Brush> TreeBuilder<'_, B> {
 
     pub fn push_style_modification_span<'s, 'iter>(
         &mut self,
-        properties: impl IntoIterator<Item = &'iter StyleProperty<'s, B>>,
+        properties: impl IntoIterator<Item = &'iter StyleProperty<'s, B, BT>>,
     ) where
         's: 'iter,
         B: 'iter,
+        BT: 'iter,
     {
         self.lcx.tree_style_builder.push_style_modification_span(
             properties
@@ -225,7 +226,7 @@ impl<B: Brush> TreeBuilder<'_, B> {
     }
 
     #[inline]
-    pub fn build_into(self, layout: &mut Layout<B>) -> String {
+    pub fn build_into(self, layout: &mut Layout<B, BT>) -> String {
         // Apply TreeStyleBuilder styles to LayoutContext.
         let text = self
             .lcx
@@ -239,19 +240,19 @@ impl<B: Brush> TreeBuilder<'_, B> {
     }
 
     #[inline]
-    pub fn build(self) -> (Layout<B>, String) {
+    pub fn build(self) -> (Layout<B, BT>, String) {
         let mut layout = Layout::default();
         let text = self.build_into(&mut layout);
         (layout, text)
     }
 }
 
-fn build_into_layout<B: Brush>(
-    layout: &mut Layout<B>,
+fn build_into_layout<B: StyleValue, BT: StyleValue>(
+    layout: &mut Layout<B, BT>,
     scale: f32,
     quantize: bool,
     text: &str,
-    lcx: &mut LayoutContext<B>,
+    lcx: &mut LayoutContext<B, BT>,
     fcx: &mut FontContext,
 ) {
     if text.is_empty() && lcx.style_runs.is_empty() {

@@ -14,7 +14,7 @@ use core::{
 
 use crate::editing::{Cursor, Selection};
 use crate::layout::{Affinity, Alignment, AlignmentOptions, Layout};
-use crate::style::Brush;
+use crate::style::StyleValue;
 use crate::{BoundingBox, FontContext, LayoutContext, StyleProperty, StyleSet};
 
 #[cfg(feature = "accesskit")]
@@ -91,7 +91,7 @@ impl<'source> IntoIterator for SplitString<'source> {
 #[derive(Clone, Debug)]
 pub struct PlainEditor<T>
 where
-    T: Brush + Clone + Debug + PartialEq + Default,
+    T: StyleValue + Clone + Debug + PartialEq + Default,
 {
     layout: Layout<T>,
     buffer: String,
@@ -124,7 +124,7 @@ where
 
 impl<T> PlainEditor<T>
 where
-    T: Brush,
+    T: StyleValue,
 {
     /// Create a new editor, with default font size `font_size`.
     pub fn new(font_size: f32) -> Self {
@@ -157,7 +157,7 @@ where
 /// be up-to-date by refreshing it as necessary.
 pub struct PlainEditorDriver<'a, T>
 where
-    T: Brush + Clone + Debug + PartialEq + Default,
+    T: StyleValue + Clone + Debug + PartialEq + Default,
 {
     pub editor: &'a mut PlainEditor<T>,
     pub font_cx: &'a mut FontContext,
@@ -166,7 +166,7 @@ where
 
 impl<T> PlainEditorDriver<'_, T>
 where
-    T: Brush + Clone + Debug + PartialEq + Default,
+    T: StyleValue + Clone + Debug + PartialEq + Default,
 {
     // --- MARK: Forced relayout ---
     /// Insert at cursor, or replace selection.
@@ -812,7 +812,7 @@ where
 
 impl<T> PlainEditor<T>
 where
-    T: Brush + Clone + Debug + PartialEq + Default,
+    T: StyleValue + Clone + Debug + PartialEq + Default,
 {
     /// Run a series of [`PlainEditorDriver`] methods.
     ///

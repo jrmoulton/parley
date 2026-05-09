@@ -9,7 +9,7 @@ use super::FontContext;
 use super::builder::{RangedBuilder, StyleRunBuilder};
 use super::resolve::tree::TreeStyleBuilder;
 use super::resolve::{RangedStyleBuilder, ResolveContext, ResolvedStyle, StyleRun};
-use super::style::{Brush, TextStyle};
+use super::style::{StyleValue, TextStyle};
 
 use crate::analysis::{AnalysisDataSources, CharInfo};
 use crate::bidi::BidiResolver;
@@ -20,16 +20,16 @@ use crate::shape::ShapeContext;
 /// Shared scratch space used when constructing text layouts.
 ///
 /// This type is designed to be a global resource with only one per-application (or per-thread).
-pub struct LayoutContext<B: Brush = [u8; 4]> {
+pub struct LayoutContext<B: StyleValue = [u8; 4], BT: StyleValue = ()> {
     pub(crate) rcx: ResolveContext,
-    pub(crate) style_table: Vec<ResolvedStyle<B>>,
+    pub(crate) style_table: Vec<ResolvedStyle<B, BT>>,
     pub(crate) style_runs: Vec<StyleRun>,
     pub(crate) inline_boxes: Vec<InlineBox>,
     pub(crate) bidi: BidiResolver,
 
     // Reusable style builders (to amortise allocations)
-    pub(crate) ranged_style_builder: RangedStyleBuilder<B>,
-    pub(crate) tree_style_builder: TreeStyleBuilder<B>,
+    pub(crate) ranged_style_builder: RangedStyleBuilder<B, BT>,
+    pub(crate) tree_style_builder: TreeStyleBuilder<B, BT>,
 
     // u16: style index for character
     pub(crate) info: Vec<(CharInfo, u16)>,
@@ -39,7 +39,7 @@ pub struct LayoutContext<B: Brush = [u8; 4]> {
     pub(crate) analysis_data_sources: AnalysisDataSources,
 }
 
-impl<B: Brush> LayoutContext<B> {
+impl<B: StyleValue, BT: StyleValue> LayoutContext<B, BT> {
     pub fn new() -> Self {
         Self {
             rcx: ResolveContext::default(),
@@ -59,8 +59,8 @@ impl<B: Brush> LayoutContext<B> {
         &mut self,
         font_ctx: &mut FontContext,
         scale: f32,
-        raw_style: &TextStyle<'_, '_, B>,
-    ) -> ResolvedStyle<B> {
+        raw_style: &TextStyle<'_, '_, B, BT>,
+    ) -> ResolvedStyle<B, BT> {
         self.rcx
             .resolve_entire_style_set(font_ctx, raw_style, scale)
     }
@@ -90,7 +90,7 @@ impl<B: Brush> LayoutContext<B> {
         text: &'a str,
         scale: f32,
         quantize: bool,
-    ) -> RangedBuilder<'a, B> {
+    ) -> RangedBuilder<'a, B, BT> {
         self.begin();
 
         let resolved_root_style = self.resolve_style_set(fcx, scale, &TextStyle::default());
@@ -121,7 +121,7 @@ impl<B: Brush> LayoutContext<B> {
         text: &'a str,
         scale: f32,
         quantize: bool,
-    ) -> StyleRunBuilder<'a, B> {
+    ) -> StyleRunBuilder<'a, B, BT> {
         self.begin();
 
         fcx.source_cache.prune(128, false);
@@ -160,8 +160,8 @@ impl<B: Brush> LayoutContext<B> {
         fcx: &'a mut FontContext,
         scale: f32,
         quantize: bool,
-        root_style: &TextStyle<'_, '_, B>,
-    ) -> TreeBuilder<'a, B> {
+        root_style: &TextStyle<'_, '_, B, BT>,
+    ) -> TreeBuilder<'a, B, BT> {
         self.begin();
 
         let resolved_root_style = self.resolve_style_set(fcx, scale, root_style);
@@ -187,13 +187,13 @@ impl<B: Brush> LayoutContext<B> {
     }
 }
 
-impl<B: Brush> Default for LayoutContext<B> {
+impl<B: StyleValue, BT: StyleValue> Default for LayoutContext<B, BT> {
     fn default() -> Self {
         Self::new()
     }
 }
 
-impl<B: Brush> Clone for LayoutContext<B> {
+impl<B: StyleValue, BT: StyleValue> Clone for LayoutContext<B, BT> {
     fn clone(&self) -> Self {
         // None of the internal state is visible so just return a new instance.
         Self::new()

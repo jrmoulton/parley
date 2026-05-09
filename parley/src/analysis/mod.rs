@@ -7,7 +7,7 @@ use alloc::vec::Vec;
 use core::marker::PhantomData;
 
 use crate::resolve::StyleRun;
-use crate::{Brush, LayoutContext, WordBreak};
+use crate::{LayoutContext, StyleValue, WordBreak};
 
 use icu_normalizer::properties::{
     CanonicalComposition, CanonicalCompositionBorrowed, CanonicalDecomposition,
@@ -214,27 +214,30 @@ pub(crate) enum Boundary {
     Mandatory = 3,
 }
 
-pub(crate) fn analyze_text<B: Brush>(lcx: &mut LayoutContext<B>, mut text: &str) {
-    struct WordBreakSegmentIter<'a, I: Iterator, B: Brush> {
+pub(crate) fn analyze_text<B: StyleValue, BT: StyleValue>(
+    lcx: &mut LayoutContext<B, BT>,
+    mut text: &str,
+) {
+    struct WordBreakSegmentIter<'a, I: Iterator, B: StyleValue, BT: StyleValue> {
         text: &'a str,
         style_runs: I,
-        lcx: &'a LayoutContext<B>,
+        lcx: &'a LayoutContext<B, BT>,
         char_indices: core::str::CharIndices<'a>,
         current_char: (usize, char),
         building_range_start: usize,
         previous_word_break_style: WordBreak,
         done: bool,
-        _phantom: PhantomData<B>,
+        _phantom: PhantomData<(B, BT)>,
     }
 
-    impl<'a, I, B: Brush + 'a> WordBreakSegmentIter<'a, I, B>
+    impl<'a, I, B: StyleValue + 'a, BT: StyleValue + 'a> WordBreakSegmentIter<'a, I, B, BT>
     where
         I: Iterator<Item = &'a StyleRun>,
     {
         fn new(
             text: &'a str,
             style_runs: I,
-            lcx: &'a LayoutContext<B>,
+            lcx: &'a LayoutContext<B, BT>,
             first_style_run: &StyleRun,
         ) -> Self {
             let mut char_indices = text.char_indices();
@@ -255,7 +258,7 @@ pub(crate) fn analyze_text<B: Brush>(lcx: &mut LayoutContext<B>, mut text: &str)
         }
     }
 
-    impl<'a, I, B: Brush + 'a> Iterator for WordBreakSegmentIter<'a, I, B>
+    impl<'a, I, B: StyleValue + 'a, BT: StyleValue + 'a> Iterator for WordBreakSegmentIter<'a, I, B, BT>
     where
         I: Iterator<Item = &'a StyleRun>,
     {

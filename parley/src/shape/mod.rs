@@ -10,7 +10,7 @@ use core::ops::RangeInclusive;
 
 use super::layout::Layout;
 use super::resolve::{ResolveContext, Resolved, ResolvedStyle};
-use super::style::{Brush, FontFeature, FontVariation};
+use super::style::{FontFeature, FontVariation, StyleValue};
 use crate::analysis::cluster::{Char, CharCluster, Status};
 use crate::analysis::{AnalysisDataSources, CharInfo};
 use crate::convert::script_to_harfrust;
@@ -61,16 +61,16 @@ struct Item {
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn shape_text<'a, B: Brush>(
+pub(crate) fn shape_text<'a, B: StyleValue, BT: StyleValue>(
     rcx: &'a ResolveContext,
     mut fq: Query<'a>,
-    styles: &'a [ResolvedStyle<B>],
+    styles: &'a [ResolvedStyle<B, BT>],
     inline_boxes: &[InlineBox],
     infos: &[(CharInfo, u16)],
     levels: &[u8],
     scx: &mut ShapeContext,
     mut text: &str,
-    layout: &mut Layout<B>,
+    layout: &mut Layout<B, BT>,
     analysis_data_sources: &AnalysisDataSources,
 ) {
     // If we have both empty text and no inline boxes, shape with a fake space
@@ -286,17 +286,17 @@ fn fill_cluster_in_place(
     char_cluster.force_normalize = force_normalize;
 }
 
-fn shape_item<'a, B: Brush>(
+fn shape_item<'a, B: StyleValue, BT: StyleValue>(
     fq: &mut Query<'a>,
     rcx: &'a ResolveContext,
-    styles: &'a [ResolvedStyle<B>],
+    styles: &'a [ResolvedStyle<B, BT>],
     item: &Item,
     scx: &mut ShapeContext,
     text: &str,
     text_range: &core::ops::Range<usize>,
     char_range: &core::ops::Range<usize>,
     infos: &[(CharInfo, u16)],
-    layout: &mut Layout<B>,
+    layout: &mut Layout<B, BT>,
     analysis_data_sources: &AnalysisDataSources,
 ) {
     let item_text = &text[text_range.clone()];
@@ -517,22 +517,22 @@ fn variations_iter<'a>(
         )
 }
 
-struct FontSelector<'a, 'b, B: Brush> {
+struct FontSelector<'a, 'b, B: StyleValue, BT: StyleValue> {
     query: &'b mut Query<'a>,
     fonts_id: Option<usize>,
     rcx: &'a ResolveContext,
-    styles: &'a [ResolvedStyle<B>],
+    styles: &'a [ResolvedStyle<B, BT>],
     style_index: u16,
     attrs: fontique::Attributes,
     variations: &'a [FontVariation],
     features: &'a [FontFeature],
 }
 
-impl<'a, 'b, B: Brush> FontSelector<'a, 'b, B> {
+impl<'a, 'b, B: StyleValue, BT: StyleValue> FontSelector<'a, 'b, B, BT> {
     fn new(
         query: &'b mut Query<'a>,
         rcx: &'a ResolveContext,
-        styles: &'a [ResolvedStyle<B>],
+        styles: &'a [ResolvedStyle<B, BT>],
         style_index: u16,
         fb_script: fontique::Script,
         locale: Option<Language>,

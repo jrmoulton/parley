@@ -16,7 +16,7 @@ use crate::layout::{
     BreakReason, Layout, LayoutData, LayoutItem, LayoutItemKind, LineData, LineItemData,
     LineMetrics, Run,
 };
-use crate::style::Brush;
+use crate::style::StyleValue;
 use crate::{InlineBoxKind, OverflowWrap, TextWrapMode};
 
 use core::ops::Range;
@@ -28,7 +28,7 @@ struct LineLayout {
 }
 
 impl LineLayout {
-    fn swap<B: Brush>(&mut self, layout: &mut LayoutData<B>) {
+    fn swap<B: StyleValue, BT: StyleValue>(&mut self, layout: &mut LayoutData<B, BT>) {
         core::mem::swap(&mut self.lines, &mut layout.lines);
         core::mem::swap(&mut self.line_items, &mut layout.line_items);
     }
@@ -295,16 +295,16 @@ impl BreakerState {
 }
 
 /// Line breaking support for a paragraph.
-pub struct BreakLines<'a, B: Brush> {
-    layout: &'a mut Layout<B>,
+pub struct BreakLines<'a, B: StyleValue, BT: StyleValue = ()> {
+    layout: &'a mut Layout<B, BT>,
     lines: LineLayout,
     state: BreakerState,
     prev_state: Option<BreakerState>,
     done: bool,
 }
 
-impl<'a, B: Brush> BreakLines<'a, B> {
-    pub(crate) fn new(layout: &'a mut Layout<B>) -> Self {
+impl<'a, B: StyleValue, BT: StyleValue> BreakLines<'a, B, BT> {
+    pub(crate) fn new(layout: &'a mut Layout<B, BT>) -> Self {
         layout.data.width = 0.;
         layout.data.height = 0.;
         let mut lines = LineLayout::default();
@@ -1150,7 +1150,7 @@ impl<'a, B: Brush> BreakLines<'a, B> {
     }
 }
 
-impl<B: Brush> Drop for BreakLines<'_, B> {
+impl<B: StyleValue, BT: StyleValue> Drop for BreakLines<'_, B, BT> {
     fn drop(&mut self) {
         // Compute the overall width and height of the entire layout
         // The "width" excludes trailing whitespace. The "full_width" includes it.
@@ -1221,7 +1221,7 @@ impl<B: Brush> Drop for BreakLines<'_, B> {
 //         || (cluster_range.start == cluster_range.end && is_empty)
 // }
 
-// fn should_commit_line<B: Brush>(
+// fn should_commit_line<B: StyleValue>(
 //     layout: &LayoutData<B>,
 //     state: &mut LineState,
 //     is_last: bool,
@@ -1248,8 +1248,8 @@ impl<B: Brush> Drop for BreakLines<'_, B> {
 //     })
 // }
 
-fn try_commit_line<B: Brush>(
-    layout: &Layout<B>,
+fn try_commit_line<B: StyleValue, BT: StyleValue>(
+    layout: &Layout<B, BT>,
     lines: &mut LineLayout,
     state: &mut LineState,
     max_advance: f32,

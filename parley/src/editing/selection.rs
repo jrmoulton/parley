@@ -6,7 +6,7 @@ use crate::editing::Cursor;
 #[cfg(feature = "accesskit")]
 use crate::layout::LayoutAccessibility;
 use crate::layout::{Affinity, BreakReason, Cluster, Layout, LineItem};
-use crate::style::Brush;
+use crate::style::StyleValue;
 
 use alloc::vec::Vec;
 use core::ops::Range;
@@ -41,17 +41,29 @@ impl Selection {
 
     /// Creates a new collapsed selection from the given byte index and
     /// affinity.
-    pub fn from_byte_index<B: Brush>(layout: &Layout<B>, index: usize, affinity: Affinity) -> Self {
+    pub fn from_byte_index<B: StyleValue, BT: StyleValue>(
+        layout: &Layout<B, BT>,
+        index: usize,
+        affinity: Affinity,
+    ) -> Self {
         Cursor::from_byte_index(layout, index, affinity).into()
     }
 
     /// Creates a new collapsed selection from the given point.
-    pub fn from_point<B: Brush>(layout: &Layout<B>, x: f32, y: f32) -> Self {
+    pub fn from_point<B: StyleValue, BT: StyleValue>(
+        layout: &Layout<B, BT>,
+        x: f32,
+        y: f32,
+    ) -> Self {
         Cursor::from_point(layout, x, y).into()
     }
 
     /// Creates a new selection bounding the word at the given coordinates.
-    pub fn word_from_point<B: Brush>(layout: &Layout<B>, x: f32, y: f32) -> Self {
+    pub fn word_from_point<B: StyleValue, BT: StyleValue>(
+        layout: &Layout<B, BT>,
+        x: f32,
+        y: f32,
+    ) -> Self {
         if let Some((mut cluster, _)) = Cluster::from_point(layout, x, y) {
             if !cluster.is_word_boundary() {
                 if let Some(prev) = cluster.previous_logical_word() {
@@ -72,7 +84,11 @@ impl Selection {
     }
 
     /// Creates a new selection bounding the line at the given coordinates.
-    pub fn line_from_point<B: Brush>(layout: &Layout<B>, x: f32, y: f32) -> Self {
+    pub fn line_from_point<B: StyleValue, BT: StyleValue>(
+        layout: &Layout<B, BT>,
+        x: f32,
+        y: f32,
+    ) -> Self {
         let Self { anchor, focus, .. } = Self::from_point(layout, x, y)
             .line_start(layout, false)
             .line_end(layout, true);
@@ -87,7 +103,11 @@ impl Selection {
     /// Creates a new selection bounding the "logical" line at the given coordinates.
     ///
     /// That is, the line as defined by line break characters, rather than due to soft-wrapping.
-    pub fn hard_line_from_point<B: Brush>(layout: &Layout<B>, x: f32, y: f32) -> Self {
+    pub fn hard_line_from_point<B: StyleValue, BT: StyleValue>(
+        layout: &Layout<B, BT>,
+        x: f32,
+        y: f32,
+    ) -> Self {
         let Self { anchor, focus, .. } = Self::from_point(layout, x, y)
             .hard_line_start(layout, false)
             .hard_line_end(layout, true);
@@ -100,9 +120,9 @@ impl Selection {
     }
 
     #[cfg(feature = "accesskit")]
-    pub fn from_access_selection<B: Brush>(
+    pub fn from_access_selection<B: StyleValue, BT: StyleValue>(
         selection: &accesskit::TextSelection,
-        layout: &Layout<B>,
+        layout: &Layout<B, BT>,
         layout_access: &LayoutAccessibility,
     ) -> Option<Self> {
         let anchor = Cursor::from_access_position(&selection.anchor, layout, layout_access)?;
@@ -143,7 +163,7 @@ impl Selection {
     /// Returns a new selection that is guaranteed to be within the bounds of
     /// the given layout.
     #[must_use]
-    pub fn refresh<B: Brush>(&self, layout: &Layout<B>) -> Self {
+    pub fn refresh<B: StyleValue, BT: StyleValue>(&self, layout: &Layout<B, BT>) -> Self {
         let anchor = self.anchor.refresh(layout);
         let focus = self.focus.refresh(layout);
         let anchor_base = match self.anchor_base {
@@ -177,7 +197,11 @@ impl Selection {
     /// If `extend` is `true` then the current anchor will be retained,
     /// otherwise the new selection will be collapsed.
     #[must_use]
-    pub fn next_visual<B: Brush>(&self, layout: &Layout<B>, extend: bool) -> Self {
+    pub fn next_visual<B: StyleValue, BT: StyleValue>(
+        &self,
+        layout: &Layout<B, BT>,
+        extend: bool,
+    ) -> Self {
         if !self.is_collapsed() && !extend {
             let anchor_geom = self.anchor.geometry(layout, 0.0);
             let focus_geom = self.focus.geometry(layout, 0.0);
@@ -198,7 +222,11 @@ impl Selection {
     /// If `extend` is `true` then the current anchor will be retained,
     /// otherwise the new selection will be collapsed.
     #[must_use]
-    pub fn previous_visual<B: Brush>(&self, layout: &Layout<B>, extend: bool) -> Self {
+    pub fn previous_visual<B: StyleValue, BT: StyleValue>(
+        &self,
+        layout: &Layout<B, BT>,
+        extend: bool,
+    ) -> Self {
         if !self.is_collapsed() && !extend {
             let anchor_geom = self.anchor.geometry(layout, 0.0);
             let focus_geom = self.focus.geometry(layout, 0.0);
@@ -219,7 +247,11 @@ impl Selection {
     /// If `extend` is `true` then the current anchor will be retained,
     /// otherwise the new selection will be collapsed.
     #[must_use]
-    pub fn next_visual_word<B: Brush>(&self, layout: &Layout<B>, extend: bool) -> Self {
+    pub fn next_visual_word<B: StyleValue, BT: StyleValue>(
+        &self,
+        layout: &Layout<B, BT>,
+        extend: bool,
+    ) -> Self {
         self.maybe_extend(self.focus.next_visual_word(layout), extend)
     }
 
@@ -229,7 +261,11 @@ impl Selection {
     /// If `extend` is `true` then the current anchor will be retained,
     /// otherwise the new selection will be collapsed.
     #[must_use]
-    pub fn previous_visual_word<B: Brush>(&self, layout: &Layout<B>, extend: bool) -> Self {
+    pub fn previous_visual_word<B: StyleValue, BT: StyleValue>(
+        &self,
+        layout: &Layout<B, BT>,
+        extend: bool,
+    ) -> Self {
         self.maybe_extend(self.focus.previous_visual_word(layout), extend)
     }
 
@@ -239,7 +275,11 @@ impl Selection {
     /// If `extend` is `true` then the current anchor will be retained,
     /// otherwise the new selection will be collapsed.
     #[must_use]
-    pub fn next_line<B: Brush>(&self, layout: &Layout<B>, extend: bool) -> Self {
+    pub fn next_line<B: StyleValue, BT: StyleValue>(
+        &self,
+        layout: &Layout<B, BT>,
+        extend: bool,
+    ) -> Self {
         self.move_lines(layout, 1, extend)
     }
 
@@ -249,7 +289,11 @@ impl Selection {
     /// If `extend` is `true` then the current anchor will be retained,
     /// otherwise the new selection will be collapsed.
     #[must_use]
-    pub fn previous_line<B: Brush>(&self, layout: &Layout<B>, extend: bool) -> Self {
+    pub fn previous_line<B: StyleValue, BT: StyleValue>(
+        &self,
+        layout: &Layout<B, BT>,
+        extend: bool,
+    ) -> Self {
         self.move_lines(layout, -1, extend)
     }
 
@@ -263,7 +307,12 @@ impl Selection {
     /// If `extend` is `true` then the current anchor will be retained,
     /// otherwise the new selection will be collapsed.
     #[must_use]
-    pub fn move_lines<B: Brush>(&self, layout: &Layout<B>, delta: isize, extend: bool) -> Self {
+    pub fn move_lines<B: StyleValue, BT: StyleValue>(
+        &self,
+        layout: &Layout<B, BT>,
+        delta: isize,
+        extend: bool,
+    ) -> Self {
         if delta == 0 {
             return *self;
         }
@@ -287,7 +336,12 @@ impl Selection {
     }
 
     #[must_use]
-    fn move_to_line<B: Brush>(&self, layout: &Layout<B>, line_index: usize, extend: bool) -> Self {
+    fn move_to_line<B: StyleValue, BT: StyleValue>(
+        &self,
+        layout: &Layout<B, BT>,
+        line_index: usize,
+        extend: bool,
+    ) -> Self {
         let Some(line) = layout.get(line_index) else {
             return *self;
         };
@@ -320,7 +374,11 @@ impl Selection {
     /// If `extend` is `true` then the current anchor will be retained,
     /// otherwise the new selection will be collapsed.
     #[must_use]
-    pub fn line_start<B: Brush>(&self, layout: &Layout<B>, extend: bool) -> Self {
+    pub fn line_start<B: StyleValue, BT: StyleValue>(
+        &self,
+        layout: &Layout<B, BT>,
+        extend: bool,
+    ) -> Self {
         if let Some((_, line)) = self.focus.line(layout) {
             self.maybe_extend(
                 Cursor::from_byte_index(layout, line.text_range().start, Affinity::Downstream),
@@ -336,7 +394,11 @@ impl Selection {
     /// If `extend` is `true` then the current anchor will be retained,
     /// otherwise the new selection will be collapsed.
     #[must_use]
-    pub fn hard_line_start<B: Brush>(&self, layout: &Layout<B>, extend: bool) -> Self {
+    pub fn hard_line_start<B: StyleValue, BT: StyleValue>(
+        &self,
+        layout: &Layout<B, BT>,
+        extend: bool,
+    ) -> Self {
         if let Some((mut hard_line_start_index, line)) = self.focus.line(layout) {
             let mut result_byte_index = line.text_range().start;
             loop {
@@ -373,7 +435,11 @@ impl Selection {
     /// If `extend` is `true` then the current anchor will be retained,
     /// otherwise the new selection will be collapsed.
     #[must_use]
-    pub fn line_end<B: Brush>(&self, layout: &Layout<B>, extend: bool) -> Self {
+    pub fn line_end<B: StyleValue, BT: StyleValue>(
+        &self,
+        layout: &Layout<B, BT>,
+        extend: bool,
+    ) -> Self {
         if let Some((_, line)) = self.focus.line(layout) {
             let (index, affinity) = (line.break_reason() == BreakReason::Explicit)
                 .then(|| {
@@ -393,7 +459,11 @@ impl Selection {
     /// If `extend` is `true` then the current anchor will be retained,
     /// otherwise the new selection will be collapsed.
     #[must_use]
-    pub fn hard_line_end<B: Brush>(&self, layout: &Layout<B>, extend: bool) -> Self {
+    pub fn hard_line_end<B: StyleValue, BT: StyleValue>(
+        &self,
+        layout: &Layout<B, BT>,
+        extend: bool,
+    ) -> Self {
         if let Some((mut hard_line_end_index, line)) = self.focus.line(layout) {
             let mut result_byte_index = line.text_range().end;
             // If we're already on the last line of the hard line, use that.
@@ -433,7 +503,12 @@ impl Selection {
     /// If the initial selection was created from a word or line, then the new
     /// selection will be extended at the same granularity.
     #[must_use]
-    pub fn extend_to_point<B: Brush>(&self, layout: &Layout<B>, x: f32, y: f32) -> Self {
+    pub fn extend_to_point<B: StyleValue, BT: StyleValue>(
+        &self,
+        layout: &Layout<B, BT>,
+        x: f32,
+        y: f32,
+    ) -> Self {
         match self.anchor_base {
             AnchorBase::Cluster => Self::new(self.anchor, Cursor::from_point(layout, x, y)),
             AnchorBase::Word(start, end) => {
@@ -461,7 +536,12 @@ impl Selection {
 
     /// Returns a new selection with the focus extended to the given point.
     #[must_use]
-    pub fn shift_click_extension<B: Brush>(&self, layout: &Layout<B>, x: f32, y: f32) -> Self {
+    pub fn shift_click_extension<B: StyleValue, BT: StyleValue>(
+        &self,
+        layout: &Layout<B, BT>,
+        x: f32,
+        y: f32,
+    ) -> Self {
         let target = Cursor::from_point(layout, x, y);
         match self.anchor_base {
             AnchorBase::Cluster => Self::new(self.anchor, target),
@@ -494,7 +574,10 @@ impl Selection {
     /// lines to which they belong.
     ///
     /// This is a convenience method built on [`geometry_with`](Self::geometry_with).
-    pub fn geometry<B: Brush>(&self, layout: &Layout<B>) -> Vec<(BoundingBox, usize)> {
+    pub fn geometry<B: StyleValue, BT: StyleValue>(
+        &self,
+        layout: &Layout<B, BT>,
+    ) -> Vec<(BoundingBox, usize)> {
         let mut rects = Vec::new();
         self.geometry_with(layout, |rect, line_idx| rects.push((rect, line_idx)));
         rects
@@ -506,9 +589,9 @@ impl Selection {
     ///
     /// This avoids allocation if the intent is to render the rectangles
     /// immediately.
-    pub fn geometry_with<B: Brush>(
+    pub fn geometry_with<B: StyleValue, BT: StyleValue>(
         &self,
-        layout: &Layout<B>,
+        layout: &Layout<B, BT>,
         mut f: impl FnMut(BoundingBox, usize),
     ) {
         const NEWLINE_WHITESPACE_WIDTH_RATIO: f64 = 0.25;
@@ -617,9 +700,9 @@ impl Selection {
     }
 
     #[cfg(feature = "accesskit")]
-    pub fn to_access_selection<B: Brush>(
+    pub fn to_access_selection<B: StyleValue, BT: StyleValue>(
         &self,
-        layout: &Layout<B>,
+        layout: &Layout<B, BT>,
         layout_access: &LayoutAccessibility,
     ) -> Option<accesskit::TextSelection> {
         let anchor = self.anchor.to_access_position(layout, layout_access)?;

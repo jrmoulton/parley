@@ -5,23 +5,23 @@ use crate::FontData;
 use crate::layout::cluster::{Cluster, ClusterPath};
 use crate::layout::data::{LineItemData, RunData};
 use crate::layout::layout::Layout;
-use crate::style::Brush;
+use crate::style::StyleValue;
 use core::ops::Range;
 use fontique::Synthesis;
 
 /// Sequence of clusters with a single font and style.
 #[derive(Copy, Clone)]
-pub struct Run<'a, B: Brush> {
-    pub(crate) layout: &'a Layout<B>,
+pub struct Run<'a, B: StyleValue, BT: StyleValue = ()> {
+    pub(crate) layout: &'a Layout<B, BT>,
     pub(crate) line_index: u32,
     pub(crate) index: u32,
     pub(crate) data: &'a RunData,
     pub(crate) line_data: Option<&'a LineItemData>,
 }
 
-impl<'a, B: Brush> Run<'a, B> {
+impl<'a, B: StyleValue, BT: StyleValue> Run<'a, B, BT> {
     pub(crate) fn new(
-        layout: &'a Layout<B>,
+        layout: &'a Layout<B, BT>,
         line_index: u32,
         index: u32,
         data: &'a RunData,
@@ -115,7 +115,7 @@ impl<'a, B: Brush> Run<'a, B> {
     }
 
     /// Returns the cluster at the specified index.
-    pub fn get(&self, index: usize) -> Option<Cluster<'a, B>> {
+    pub fn get(&self, index: usize) -> Option<Cluster<'a, B, BT>> {
         let range = self
             .line_data
             .map(|d| &d.cluster_range)
@@ -130,7 +130,7 @@ impl<'a, B: Brush> Run<'a, B> {
     }
 
     /// Returns an iterator over the clusters in logical order.
-    pub fn clusters(&'a self) -> impl Iterator<Item = Cluster<'a, B>> + 'a + Clone {
+    pub fn clusters(&'a self) -> impl Iterator<Item = Cluster<'a, B, BT>> + 'a + Clone {
         let range = self.cluster_range();
         Clusters {
             run: self,
@@ -172,7 +172,7 @@ impl<'a, B: Brush> Run<'a, B> {
     }
 
     /// Returns an iterator over the clusters in visual order.
-    pub fn visual_clusters(&'a self) -> impl Iterator<Item = Cluster<'a, B>> + 'a + Clone {
+    pub fn visual_clusters(&'a self) -> impl Iterator<Item = Cluster<'a, B, BT>> + 'a + Clone {
         let range = self.cluster_range();
         Clusters {
             run: self,
@@ -182,13 +182,13 @@ impl<'a, B: Brush> Run<'a, B> {
     }
 }
 
-struct Clusters<'a, B: Brush> {
-    run: &'a Run<'a, B>,
+struct Clusters<'a, B: StyleValue, BT: StyleValue = ()> {
+    run: &'a Run<'a, B, BT>,
     range: Range<usize>,
     rev: bool,
 }
 
-impl<B: Brush> Clone for Clusters<'_, B> {
+impl<B: StyleValue, BT: StyleValue> Clone for Clusters<'_, B, BT> {
     fn clone(&self) -> Self {
         Self {
             run: self.run,
@@ -198,8 +198,8 @@ impl<B: Brush> Clone for Clusters<'_, B> {
     }
 }
 
-impl<'a, B: Brush> Iterator for Clusters<'a, B> {
-    type Item = Cluster<'a, B>;
+impl<'a, B: StyleValue, BT: StyleValue> Iterator for Clusters<'a, B, BT> {
+    type Item = Cluster<'a, B, BT>;
 
     fn next(&mut self) -> Option<Self::Item> {
         let index = if self.rev {

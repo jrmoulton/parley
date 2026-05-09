@@ -13,7 +13,7 @@ use skrifa::{
     raw::{TableProvider, types::NameId},
 };
 
-use crate::style::Brush;
+use crate::style::StyleValue;
 use crate::{Alignment, ClusterPath, FontStyle, Layout, LineMetrics, Run, Style};
 
 fn link_spans(prev_id: NodeId, prev: &mut Node, next_id: NodeId, next: &mut Node) {
@@ -74,7 +74,7 @@ pub struct LayoutAccessibility {
 }
 
 impl LayoutAccessibility {
-    fn span_id_and_node<B: Brush>(
+    fn span_id_and_node<B: StyleValue>(
         &mut self,
         next_node_id: &mut impl FnMut() -> NodeId,
         ids: &mut HashSet<NodeId>,
@@ -149,7 +149,7 @@ impl LayoutAccessibility {
     }
 
     #[allow(clippy::too_many_arguments)]
-    pub fn build_nodes<B: Brush>(
+    pub fn build_nodes<B: StyleValue>(
         &mut self,
         text: &str,
         layout: &Layout<B>,

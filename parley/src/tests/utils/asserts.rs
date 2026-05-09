@@ -5,9 +5,11 @@
 
 use std::vec::Vec;
 
-use crate::{Brush, data::LayoutData};
+use crate::{StyleValue, data::LayoutData};
 
-fn canonicalize_layout_data<B: Brush>(layout_data: &LayoutData<B>) -> LayoutData<B> {
+fn canonicalize_layout_data<B: StyleValue, BT: StyleValue>(
+    layout_data: &LayoutData<B, BT>,
+) -> LayoutData<B, BT> {
     let mut normalized = layout_data.clone();
     let mut canonical_styles = Vec::with_capacity(normalized.styles.len());
     let mut remap = Vec::with_capacity(normalized.styles.len());
@@ -36,7 +38,11 @@ fn canonicalize_layout_data<B: Brush>(layout_data: &LayoutData<B>) -> LayoutData
 }
 
 /// Assert that the two provided `LayoutData` are equal.
-pub(crate) fn assert_eq_layout_data<B: Brush>(a: &LayoutData<B>, b: &LayoutData<B>, case: &str) {
+pub(crate) fn assert_eq_layout_data<B: StyleValue, BT: StyleValue>(
+    a: &LayoutData<B, BT>,
+    b: &LayoutData<B, BT>,
+    case: &str,
+) {
     let a = canonicalize_layout_data(a);
     let b = canonicalize_layout_data(b);
 
